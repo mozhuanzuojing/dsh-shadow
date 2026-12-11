@@ -28,6 +28,7 @@ import { dateOf } from "./contract/time.js";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { resolveWorkspace, isRemoteWorkspace, type ExecLike } from "./surface/workspace.js";
 import { registerWorkspace } from "./engine/read/discover.js";
+import { cwdOf } from "./domain/session-cwd.js";
 import { readRegistry } from "./store/registry.js";
 import { InjectionTracker, appendInjectionSummary, type InjectionSurface } from "./engine/telemetry/injections.js";
 
@@ -279,7 +280,10 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
     })();
   };
   const resolveWsFor = (id: string | undefined): string | null => {
-    const cwd = id ? capture?.cwdByAgent.get(id) ?? capture?.cwdBySession.get(id) : undefined;
+    // 写侧与读侧共用**同一条** cwd 口径（ADR-0043）：活会话 > agent 缓存 > session 缓存。
+    const cwd = id
+      ? cwdOf(agentSessionOf(id)?.header?.cwd, capture?.cwdByAgent.get(id), capture?.cwdBySession.get(id))
+      : undefined;
     const r = resolveWorkspace({ agent: { id, session: { header: { cwd } } } }, config);
     // 写侧不走进程 cwd 兜底：解析不出工作区 ⇒ 拒绝落盘并保留 pending，让失败可见。
     if (!r || r.kind === "fallback") return null;
@@ -537,6 +541,7 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
     void flushInjections().finally(() => capture.flushAll()).finally(() => capture.cleanup());
   };
 }
+
 
 
 

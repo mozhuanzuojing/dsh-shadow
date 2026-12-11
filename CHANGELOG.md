@@ -65,6 +65,14 @@
 - 门：新增 `tools/audit-clock.ts` + `npm run audit:clock`，进 `verify`。判据故意窄——同时出现注入时钟标识与
   `Date.now()` 的文件里，未标 `// wall-clock-ok` 的行一律红（逐条打印 `文件:行 + 代码`）。
 - 现状：扫描 230 文件 · 含时钟 5 个 · 已标记 8 处（TTL/耗时/临时文件名唯一性/展示时间戳）· 0 处未标记。
+**单一事实源审计（ADR-0043）**——同一天第三次同型缺陷之后，按「同一件事不许两处各记一份」定向排查三类事实。
+
+- ① **会话 cwd：已修**。修前读侧用活会话、写侧用缓存快照，两边不一致时会「记到 A 工作区、从 B 读」。
+  新增 `domain/session-cwd.ts` 的 `cwdOf(live, cachedAgent, cachedSession)`，口径写死为**活会话 > agent 缓存 > session 缓存**；
+  写侧 `resolveWsFor` 改走它（活会话与读侧同源）。标定：`test/unit/session-cwd.test.ts`。
+- ② **活跃记忆集：确认单源**。判据只有 `domain/lifecycle.ts` 的 `computeForgetting`，唯一消费方是读路径
+  （且用的是注入时钟的 `today`）。`scoreAtoms` 的 `stale` 属**展示层**，不并入活跃集判定。
+- ③ **技能来源冲突：未决**（插件看不到别的 provider，`rank` 优先级属宿主契约）——写成「未决 + 触发条件」，不写成已解决。
 ## [3.0.14] — 2026-11-25
 
 **口径与账本补齐版**（不改功能代码）。动机：3.0.13 已上 npm，但随包元数据与文档口径有多处不一致。
@@ -503,6 +511,7 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
+
 
 
 

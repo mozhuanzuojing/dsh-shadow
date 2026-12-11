@@ -46,11 +46,13 @@
 | [0040](./0040-auto-discovery-registry.md) | 跨工作区「自动发现」：用户级注册表自注册 + 借 DSH 会话记录（`record.identity.cwd`）补扫历史工作区 + 读时按新鲜度发现；默认开、有界、可关可剪枝 | accepted |
 | [0041](./0041-injection-telemetry.md) | 注入点消耗读数：每会话一行（注入次数/字符、主题读次数、消费前灌入量），CLI 汇总 + 「100+ 次注入 / 0 消费」告警 | accepted |
 | [0042](./0042-clock-authority-gate.md) | 时钟权威门：同一判据不许有两个时间源；注入时钟参与判定，墙钟必须 `wall-clock-ok` 标注；`npm run audit:clock` 进 verify | accepted |
+| [0043](./0043-single-source-of-truth-audit.md) | 单一事实源审计：会话 cwd 统一为 `cwdOf`（活会话 > 缓存）；活跃记忆集确认单源（`computeForgetting`）；技能来源冲突列为未决 | accepted |
 
 ## 状态枚举
 
 `accepted` · `superseded` · `historical` · `proposal` · `frozen`
 
 新增决策：复制 `0000-template.md` 的六行头，编号递增；不改已接受 ADR 的正文，只用新 ADR supersede。
+
 
 
