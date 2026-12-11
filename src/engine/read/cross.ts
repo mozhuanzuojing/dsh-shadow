@@ -29,8 +29,6 @@ import type { ReadDeps } from "./types.js";
 /** 每个根只读「最近的 N 个点」：整根读（1629 点）太贵，跨根召回不该让每次提问都付全量成本。 */
 const ROOT_ATOM_CAP = 400;
 const REMOTE_ATOM_CAP = 200;
-/** 只在「根很小」时才 union `.shadow/lines`：实测 362ms vs 1194ms（lines 文件多且大）。 */
-const LINES_FALLBACK_MAX_ATOMS = 200;
 /**
  * 每根只读**最近 N 个线文件**（`.shadow/lines/` 的文件名 = 日期+时间，按名倒序即新到旧）。
  *
