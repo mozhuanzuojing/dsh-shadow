@@ -31,6 +31,25 @@
 
 核心 mode：`recovery` · `query` · `episode` · `decision` · `task` · `context` · `knowledge` · `query-log` · `shadow-report` · `shadow-manifest`。
 
+## 跨工作区记忆（自动发现 · 默认开）
+
+`.shadow` 由会话工作区决定，「在 A 学到的事」默认在 B 查不到。两份来源：
+
+- **自动发现**（默认开，[ADR-0040](./docs/adr/0040-auto-discovery-registry.md)）：工作区读写记忆时把自己登记进用户级账本
+  `~/.dsh-shadow/registry.json`；读时优先问**宿主的 `workspaceRegistry`**（契约级），无该服务才退化为扫 DSH 会话存储
+  （`session_projcache/*.json` 的 `record.identity.cwd`，1 天一次）。按新鲜度取前 `maxRoots`（默认 5）。
+- **显式根**（`memoryRoots`）：永远优先、不占自动额度、不受新鲜度限制。
+
+命中带「跨工作区记忆」段 + 来源根 + 句柄 `<label>::<atomRel>`；根读不到会**点名**。零配置时
+`read_shadow("jira 怎么访问")` 自动命中 `local-workbench` / `深深地凝望`（~0.3 s）。
+
+```yaml
+- id: dsh-shadow
+  config:
+    discovery: { auto: true, maxRoots: 5, staleDays: 30, exclude: [D:/tmp] }
+    memoryRoots: [{ root: D:/project/local-workbench, label: local-workbench }]
+```
+
 ## 安装
 
 已发布到 npm（包名 `dsh-shadow`，MIT）。三种装法：
@@ -107,7 +126,7 @@ node tools/archive-maintenance.ts --ws="D:/project/local-workbench" --apply --pu
 - lab 与 core **同包**（`src/lab/vendor/`）；ADR-0012 的独立包 `dsh-shadow-lab` 未拆（设计见 [ADR-0013](./docs/adr/0013-lab-package-split.md)）。
 - **旧 v1 存储不做支持**：运行时只读 `.shadow/atoms/`，日期树与 `_meta.json` 不读不导入。
 - **项目事实只抽「带路径」的**：从用户原话抽 `X 是/=/：<路径>`，逐条可经 Evidence Gate 核验；启发式非 LLM，复杂句式会漏（[ADR-0015](./docs/adr/0015-project-facts-evidence.md)）。
-- **宽松召回是字面近似**：严格命中零结果时用 CJK 2-gram / BM25 兜底并标注「宽松匹配（非语义）」；同义改写无字面重叠、翻译、跨工作区仍可能不中（[ADR-0014](./docs/adr/0014-cjk-bigram-fuzzy-recall.md)）。
+- **宽松召回是字面近似**：严格命中零结果时用 CJK 2-gram / BM25 兜底并标注「宽松匹配（非语义）」；同义改写无字面重叠、翻译仍可能不中（[ADR-0014](./docs/adr/0014-cjk-bigram-fuzzy-recall.md)）。
 
 ## 明确不做
 

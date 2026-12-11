@@ -183,9 +183,32 @@ export const CORE_MODES = [
 
 export type CoreMode = (typeof CORE_MODES)[number];
 
+/**
+ * 跨工作区只读记忆根（ADR-0039）。
+ *
+ * `root` 是**别的**工作区根（其下有 `.shadow/atoms`）；`label` 只用于输出里点名来源。
+ * 约束（ADR-0039 §2.3）：**只能由人写进配置**——agent 不得自行登记根，
+ * 否则「被记住什么」会由被判者自己控制（同 ADR-0108 §2.3 的授权模型）。
+ */
+export interface MemoryRoot {
+  root: string;
+  label?: string;
+}
+
 export interface ShadowConfig {
   shadowRoot?: string;
   projectRoot?: string;
+  /** 元素可写字符串（`label` 取路径末段）或 `{root,label}`；形状校验见 `contract/config.ts`。 */
+  memoryRoots?: (MemoryRoot | string)[];
+  /** 自动发现（ADR-0040）：默认开；`auto:false` 回到「只认 memoryRoots」。 */
+  discovery?: {
+    auto?: boolean;
+    maxRoots?: number;
+    staleDays?: number;
+    exclude?: string[];
+    dshScan?: boolean;
+    registryHome?: string;
+  };
   capture?: {
     echo?: "audit" | "memory";
     consent?: boolean;

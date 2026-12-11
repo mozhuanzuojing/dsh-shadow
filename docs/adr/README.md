@@ -42,6 +42,8 @@
 | [0036](./0036-dimension-wording.md) | 维度口径澄清：**四层投影（点→线→面→观察意识）+ 时间轴**；意识=全局单层聚合；面 task/project 实质、session/day 聚合 | accepted |
 | [0037](./0037-background-recall.md) | 频率相近的「大背景」召回：`read_shadow({background})` 去噪+用户行打分+2gram/罕见字 + 组装线/决策/口味/句柄；bench-recall 16/16、假阳0/15 | accepted |
 | [0038](./0038-npm-publish-and-dsh-compat.md) | npm 发布（staged publishing）与 DSH 兼容口径：`engines.dsh` 是唯一被校验字段，`dsh.compatibility.dshReleases` 不被读取 | accepted |
+| [0039](./0039-cross-workspace-memory-roots.md) | 跨工作区只读召回（`memoryRoots`）：人登记的别的根并入「按主题找」的读路径，命中点名来源根 + 回落句柄，根不可用必须点名 | accepted |
+| [0040](./0040-auto-discovery-registry.md) | 跨工作区「自动发现」：用户级注册表自注册 + 借 DSH 会话记录（`record.identity.cwd`）补扫历史工作区 + 读时按新鲜度发现；默认开、有界、可关可剪枝 | accepted |
 
 ## 状态枚举
 

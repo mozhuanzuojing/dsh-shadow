@@ -4,7 +4,45 @@
 
 ## [Unreleased]
 
-（无）
+**跨工作区只读召回（ADR-0039）+ 自动发现（ADR-0040）**——起因是一条实测：工作区 A 的会话被要求「找 jira」，
+而 `.shadow` 按会话工作区隔离，A 的 1972 个点里只有 1 个提到 jira，答案在另一个工作区的 218 个点里，
+**读不到，不是没查**。用户随后要求「像 nacos 一样自动发现，让 DSH 协助」。
+
+- **自动发现（默认开）**：`~/.dsh-shadow/registry.json` 用户级账本 —— 工作区读写记忆时自注册（10 分钟节流）；
+  账本空窗时从 **DSH 自己的会话存储**（`session_projcache/sessions/*.json` 的 `record.identity.cwd`）补扫历史工作区（1 天一次，失败只计数）。
+  读时按「新鲜度 = max(atoms 目录 mtime, lastWriteAt, lastSeenAt)」取前 `maxRoots`（默认 5），跳过 `>staleDays`（默认 30 天）、
+  `.shadow/atoms` 不存在、`exclude` 命中的根；**每条跳过都在输出里说明**（ADR-0049）。
+- **账本卫生**：OS 临时目录的工作区**不登记**（否则 e2e 测试会把 `%TEMP%/dsh-shadow-test/…` 脏条目写进你的真账本 —— 本机实测过）；
+  读时**摘除已不存在的根**（best-effort，失败留一行 note）。
+- **自查修正（rereview，同一条实现里改掉的）**：
+  1. 坏账本**不再静默重建**：先挪到 `registry.json.corrupt-<ts>` 留证、新账本记 `rebuiltFrom`，挪不动就整笔失败（原来会拿「空账本 + 我这一条」覆盖别人的条目）；`updatedAt` 不再被塞标记文本。
+  2. 账本写入**进程内串行化**（读→改→写 交错会丢条目）；跨进程仍 best-effort（无文件锁，ADR 里写明）。
+  3. DSH 扫描的时间兜底原来**把文件大小当时间戳**（会得 1970 ⇒ 新根被误判过期），改为「拿不到 createdAt 就用现在」。
+  4. `facts` 视图不再追加跨工作区段（与 soul/taste/direction 等同一处置）；跨根读缓存加 32 条上限。
+  5. `docs/v2/STATUS.md` 里「仍不解决：跨工作区」改为指向 ADR-0039/0040（当前态文档不能留旧结论）。
+  6. 发现源改成**两档**：首选宿主 `ctx.workspaceRegistry.list()`（契约级，Workspace 实体带 path/title/updatedAt），
+     读到 ≥1 个可用根就**不再扫** DSH 私有会话存储；私有扫描降为「宿主没有该服务」时的兜底（也就不会因宿主改布局而失明）。
+  7. e2e 测试不再触真账本（`discovery:{auto:false}`）：否则测试行为随开发者机器上的账本变化，属于环境相关 flaky。
+- **二轮修正（2026-12-10，把「记账本」这件事做干净）**：
+  1. 账本**改成一文件一写者**（`~/.dsh-shadow/roots/<sha1>.json` + `_meta.json`），从结构上消除「读→改→写」互相覆盖——
+     不再需要跨进程文件锁，也不再靠「尽力而为」的串行化；旧单文件 `registry.json` 读时自动迁入。
+  2. 账本条目新增 `atoms` 计数（只数文件，不读正文）。
+  3. system-prompt 增加一段**静态清单**：「另有 N 个跨工作区只读记忆根已登记（label…）：本工作区没答案时先 `recall_shadow`」，
+     账本 5 分钟缓存。**试过并放弃**「按查询词匹配路标词、逐轮注入一行」：slug 常等于工作区名，词频挑出的全是「提交/推送/fix」，
+     而真正要提示的旧知识（11 月的 jira 记忆）不在最近 60/200 条里——本机实测两个窗口内 `jira` 都不出现。
+  4. 单条坏条目只丢那一条并计入 `errors`（不再整本作废）；`readRegistry` 的 `errors` 供上层披露。
+  5. 跨根读**并 lines 的口径收紧**：只有 atoms 少于 200 的根才并 `.shadow/lines`（v3 线记忆），
+     大根不并——实测 5 个根无条件并 lines 会把一次跨根召回从 ~360 ms 拉到 ~1200 ms（已写进 ADR §6）。
+  6. 旧单文件 `registry.json` 在第一次写入后改名 `.migrated-<ts>` 收口，不再每次读都提示「迁入」。
+- **显式根仍然优先**：`memoryRoots: [{root,label}]` 永远参与、不占自动额度、不受新鲜度限制；形状坏/重复进 `warnings`。
+- **只读 + 有界**：跨根只读最近 400 点（UNC/网络根 200 点）、每根 1 条、总 1600 字符，进程内 60 s 缓存；
+  命中带 `label::atomRel` 句柄、只命中部分词时标「（只命中：…）」、宽松兜底标「（宽松匹配）」；根不可用点名 + `cross` Signal。
+- 接线只在「按主题找东西」的读法上（`read_shadow(topic)` / `recall_shadow` / `shadow_query`）；system-prompt 会先报一次根来源构成。
+- 测试：`test/unit/discovery.test.ts`（账本合并/坏件报错 · 自己/太旧/排除/无原子不参与 · 上限披露 · DSH 扫描补登 + 节流 · 可关闭）、
+  `test/unit/cross-recall.test.ts`（默认态空串 / 显式与自动发现命中带句柄 / 零命中不注入 / 根不可用点名 / 坏配置不静默）。
+- **本机实测（零配置）**：`discoverRoots` 255 ms 补登 8 个工作区；`read_shadow("jira 怎么访问")` 328 ms 命中
+  `local-workbench` 与 `深深地凝望`（后者记着「唯一可程序控制的 Chrome = 9222 + `.chrome-jira-debug`」）。
+- **未做**（如实）：跨根并入自动召回卡片（每轮读整根代价高，且自动召回另有无信息量卡片的问题）；ADR-0028 的 `userRoot` 持久化形态。
 
 ## [3.0.14] — 2026-11-25
 
@@ -444,3 +482,4 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
+

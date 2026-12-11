@@ -25,7 +25,7 @@ const ctx: any = {
   inject: (_deps: string[], cb: Function) => cb({ get: (k: string) => services[k] }),
 };
 
-const cleanup = apply(ctx, { shadowRoot: ws, capture: { summary: "deterministic", unit: "atom" } });
+const cleanup = apply(ctx, { shadowRoot: ws, capture: { summary: "deterministic", unit: "atom" }, discovery: { auto: false } });
 try {
   assert.ok(tools.has("read_shadow"), "read_shadow 应注册");
   assert.ok(tools.has("recall_shadow"), "recall_shadow 应注册");
@@ -71,4 +71,5 @@ try {
 }
 
 console.log("✔ e2e：apply → 事件采集 → flush → read_shadow → SQLite 索引；未知 mode 显式");
+
 

@@ -5,6 +5,7 @@
 import type { Outcome } from "../contract/outcome.js";
 import { params, str, num, bool, type ToolSpec } from "../contract/schema.js";
 import { runRead } from "../engine/read/route.js";
+import { crossWorkspaceRecall } from "../engine/read/cross.js";
 import type { ReadDeps, ReadRequest } from "../engine/read/types.js";
 import { runToolset } from "../engine/toolset/run.js";
 import { searchCode } from "../engine/read/code-search.js";
@@ -61,11 +62,30 @@ const executeRead = async (depsFactory: DepsFactory, args: Record<string, unknow
   try {
     const d = await depsFactory(exec as ExecLike | undefined);
     if (!d.ok) return renderPlain(`> ⚠ shadow 不可用（${d.error.code}）：${d.error.message}`);
-    const r = await runRead(d.value, toRequest(args));
-    return renderReadOutcome(r, d.value.signals);
+    const req = toRequest(args);
+    const r = await runRead(d.value, req);
+    const base = renderReadOutcome(r, d.value.signals);
+    return base + (await crossSection(d.value, req));
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     return renderPlain(`> ⚠ shadow 内部错误：${message}\n> 这是失败，不是「没有记忆」；请保留此消息并检查 .shadow/ 与索引。`);
+  }
+};
+
+/**
+ * 跨工作区只读段（ADR-0039/0040）：只在「按主题找东西」的读法上追加，视图类读法（soul/taste/方向/问询/
+ * query-log/manifest/facts…）不追加——那里加别的根只会是噪声。失败吞成空串：跨工作区召回不能成为读失败来源。
+ */
+const crossSection = async (deps: ReadDeps, req: ReadRequest): Promise<string> => {
+  const q = String(req.topic ?? "").trim();
+  if (!q) return "";
+  if (req.mode && req.mode !== "recovery" && req.mode !== "query") return "";
+  if (req.direction || req.inquiry || req.soul || req.taste || req.experience || req.judgment || req.facts) return "";
+  try {
+    const r = await crossWorkspaceRecall(deps, q);
+    return r.text;
+  } catch {
+    return "";
   }
 };
 

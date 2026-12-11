@@ -144,6 +144,22 @@ export const realFs: FsPort = {
 };
 
 /** 测试用内存 fs：目录隐式存在；写版本单调递增；与 realFs 语义一致。 */
+/**
+ * 工作区是否在「非本地 / 无法给 SQLite 加锁」的文件系统上（UNC、WSL 9P、SMB）。
+ *
+ * 判定口径（保守，宁可跳过索引也不冒同步阻塞的险）：
+ * - 归一化后以 `//` 开头 → UNC / 网络共享（`\\wsl.localhost\…`、`\\server\share\…`）。
+ * - Windows 宿主上出现 POSIX 绝对路径（`/home/g/…`）→ 没有本地盘根，属异世界路径。
+ *
+ * 放在 store 而不是 surface：它描述的是**文件系统性质**（读/索引/跨根召回都要用），
+ * 而 engine 不得 import surface（`tools/audit-layers.ts` 的层门）。
+ */
+export const isRemoteWorkspace = (ws: string, platform: string = process.platform): boolean => {
+  const s = String(ws ?? "").replace(/\\/g, "/");
+  if (s.startsWith("//")) return true;
+  if (platform === "win32" && s.startsWith("/") && !/^\/[A-Za-z]:/.test(s)) return true;
+  return false;
+};
 export class MemoryFs implements FsPort {
   readonly atomicRename = true;
   readonly canUnlink: boolean;

@@ -27,6 +27,11 @@ export interface ReadDeps {
   loadAtoms?: () => Promise<Outcome<LoadAtomsResult>>;
   /** 读时把已载入原子并入派生索引；失败由实现方留 Signal，不阻塞读。 */
   syncIndex?: (atoms: import("../../contract/types.js").ParsedAtom[]) => void;
+  /**
+   * 宿主自己知道的「工作区清单」（ADR-0040）：`ctx.workspaceRegistry.list()` 的投影。
+   * 存在就用它当首选发现源（契约级、不需要扫 DSH 的私有存储）；不存在/抛错 ⇒ 退化为账本 + 会话文件扫描。
+   */
+  hostWorkspaces?: () => { path: string; title?: string; updatedAt?: number }[];
 }
 
 export interface ReadRequest {

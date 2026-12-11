@@ -114,7 +114,20 @@
 - 修法（`adr/0014`）：CJK **2-gram / BM25 兜底**，**只在严格匹配整体零结果时启用**；输出显式标注「宽松匹配（字形近似，非语义）」；严格命中路径与排序一字不改，parity 19 条 avg Jaccard 仍 **0.890**。
 - 实测（`_work/shadow-fuzzy-demo.ts` 驱动编译产物）：`后端工程入口`=严格命中；`后端入口在哪` / `后端服务入口` / `找一下后端服务的入口`=宽松命中；`完全不存在主题zzz`=未找到。
 - 测试：新增 `test/unit/fuzzy-recall.test.ts`；`npm run verify` 35/35。
-- 仍不解决：跨工作区（`cwd` 决定 `.shadow`）、agent 不主动调用工具、无字面 2-gram 重叠的同义/翻译。
+- 仍不解决：跨工作区（`cwd` 决定 `.shadow`）——**已由 `adr/0039` / `adr/0040` 处理**（显式根 + 自注册账本 + DSH 会话扫描，见 §跨工作区记忆）；以及 agent 不主动调用工具、无字面 2-gram 重叠的同义/翻译。
+
+### 跨工作区记忆（2026-12-10 · `adr/0039` / `adr/0040`）
+- 起因（实测）：`session-5a594341` 被要求「找 jira」，而 `.shadow` 按会话工作区隔离——该工作区 1972 个点里只有 1 个提到 jira，
+  答案在 `local-workbench` 的 218 个点里，**读不到，不是没查**。
+- 机制：`memoryRoots`（人钉的显式根，永远优先）+ 用户级账本 `~/.dsh-shadow/registry.json`（自注册，10 min 节流）
+  + **首选**宿主 `ctx.workspaceRegistry.list()`（契约级；给出 ≥1 个可用根就不再扫私有存储）
+  + **兜底** DSH 会话记录扫描（`session_projcache/*.json` 的 `record.identity.cwd`，1 天一次）+ 读时按新鲜度发现
+  （`maxRoots=5` / `staleDays=30` / `exclude`）。
+- 边界：只读、每根最近 400 点（UNC 200）、每根 1 条、1600 字符、命中带 `label::atomRel` 句柄；根不可用点名 + `cross` Signal；
+  **不并入自动召回卡片**；账本写入**只做进程内串行化**（跨进程 best-effort，无文件锁）；OS 临时目录不登记、死根读时摘除。
+- 实测（本机零配置）：发现 255 ms（8 个工作区补登，命中缓存后 6 ms）；`read_shadow("jira 怎么访问")` 328 ms 命中
+  `local-workbench` 与 `深深地凝望` 两个根（后者的点记着「唯一可程序控制的 Chrome = 9222 + `.chrome-jira-debug`」）。
+- 测试：`test/unit/cross-recall.test.ts` · `test/unit/discovery.test.ts`。
 
 ### 项目事实（facts，2026-10-30 · `adr/0015`）
 - 从用户原话抽「X 是/=/：<路径>」→ **派生事实**（不写 atoms、可重建）；`read_shadow()` 索引末尾列出，`read_shadow(topic,{facts:true})` 精确查并逐条经 Evidence Gate 核验（`✓ verified / ✗ not_found / ? unavailable`）。
