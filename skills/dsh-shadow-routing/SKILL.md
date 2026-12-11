@@ -35,11 +35,14 @@ metadata:
 
 ## 工作区/降级
 - 记忆**绑定工作区**，但**跨工作区召回默认开**（ADR-0040）：插件会把每个读写过记忆的工作区自注册进用户级账本
-  `~/.dsh-shadow/registry.json`，空窗时还会从 DSH 自己的会话记录补扫历史工作区；`recall_shadow`/`read_shadow({topic})`/`shadow_query`
+  `~/.dsh-shadow/roots/<sha1>.json`（一个根一个文件），空窗时还会从 DSH 自己的会话记录补扫历史工作区；`recall_shadow`/`read_shadow({topic})`/`shadow_query`
   会**只读**地一并召回，输出多一段「跨工作区记忆」（带来源根 + `<根标签>::<atomRel>` 句柄）。本工作区没答案时，先想到它。
 - 配置面：`discovery.auto/maxRoots/staleDays/exclude`（默认 5 / 30 天 / 空）；`memoryRoots` 是人钉的根，永远优先。
   根读不到会点名（不是「没记忆」）。
 - 只读沙箱/UNC 不建 SQLite → hits/query-log/生命周期**降级**（排名仍可用）。
 
 ## 证据源
-仓库 `dsh-shadow/docs/v2/ROUTING.md`（含 `file:line`：auto-recall.ts / index.ts:227-243,368-380 / config.ts:83 / lessons.ts:103 / route.ts:327 / CONTRACT C2）。
+仓库 `dsh-shadow/docs/v2/ROUTING.md` + ADR `0039/0040`（跨工作区）·`0041`（注入读数）·`0042`（时钟口径）。
+定位优先用**符号名**而不是行号：`domain/auto-recall.ts` 的 `buildAutoRecallHint`、
+`index.ts` 的 `cardsBySession` / `crossInventoryLine`、`contract/config.ts` 的 `normalizeConfig`、
+`domain/lessons.ts` 的 `rankLessonCards`、`engine/read/route.ts` 的 `runRead`。
