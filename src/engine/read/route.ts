@@ -13,6 +13,7 @@ import { buildDirection, rankCandidates } from "../../domain/intent.js";
 import { renderInquiry } from "../../domain/inquiry.js";
 import { buildBackground } from "../../domain/background.js";
 import { activateNet, buildEdges } from "../../domain/graph.js";
+import { buildTimeline } from "../../domain/timeline.js";
 import { runProject } from "../project/run.js";
 import { dimensionView } from "./dimension.js";
 import { deriveDecisions, deriveTasks, renderDecisions, renderTasks } from "../../domain/views.js";
@@ -277,6 +278,22 @@ const lensText = async (deps: ReadDeps, req: ReadRequest, atoms: ParsedAtom[]): 
     if (bg.info.length) { out.push("", "## 相关信息（事实/材料/约束）"); for (const s of bg.info) out.push(`- ${s}`); }
     out.push("", "## 相关线（点聚集）");
     for (const g of bg.groups.slice(0, 10)) out.push(`- ${g.rel.split("/").pop()} · ${g.count} 点 · ${g.from ?? "?"}→${g.to ?? "?"}${g.samples.length ? ` · 例：${g.samples[0]}` : ""}`);
+    const tl = buildTimeline(cAtoms, bg.evidence, { maxNodes: 20, maxLinks: 30 });
+    if (tl.nodes.length) {
+      out.push("", "## 时间线（推断）");
+      if (!tl.links.length) out.push("（无时间关联）");
+      else {
+        for (const n of tl.nodes.slice(0, 20)) {
+          const label = n.kind === "decision" ? "决策" : n.kind === "info" ? "信息" : n.kind === "user" ? "用户" : "其它";
+          out.push(`- ${n.when} ${label}${n.summary ? ` · ${n.summary}` : ""}`);
+        }
+        const causal = tl.links.filter((l) => l.type === "possible_causal_link").slice(0, 5);
+        if (causal.length) {
+          out.push(`> 弱因果（推断 · 0.6）：${causal.map((l) => `${l.from.split("/").pop()} → ${l.to.split("/").pop()}`).join("；")}`);
+        }
+      }
+      if (tl.truncated) out.push(`> 时间线截断：还有 ${tl.truncated} 个点未展开`);
+    }
     if (net.nodes.length) {
       out.push("", `## 关系网（ego-net · ${net.nodes.length} 节点 / ${net.edges.length} 边 · 2 跳）`);
       for (const rel of net.nodes.slice(0, 30)) {
@@ -471,4 +488,6 @@ export const runRead = async (deps: ReadDeps, req: ReadRequest): Promise<Outcome
 };
 
 export const isRecallMode = (mode: string): boolean => RECALL_MODES.has(mode);
+
+
 

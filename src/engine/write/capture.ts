@@ -19,11 +19,29 @@ import { writeAtom } from "../../store/atoms.js";
 import type { FsPort } from "../../store/fs.js";
 import type { SignalStore } from "../signals.js";
 import { buildAtomText, primaryEntry, projectName, type Trace } from "./atom-text.js";
-import { classifyTurn } from "../../domain/turn.js";
+import { classifySegments, classifyTurn } from "../../domain/turn.js";
 import { evidencePathsOf } from "../../domain/text.js";
 
 const extractPaths = (t: string): string[] =>
   Array.from(new Set(evidencePathsOf(t).map((p) => p.replace(/\\/g, "/")).filter((p) => p.length >= 3 && !p.startsWith(".shadow")))).slice(0, 6);
+
+/** 自然语言「材料提及」（非可解析路径）：进 信息(未核验)，绝不进 evidence/material 边（ADR-0039 D5）。 */
+const MENTION_RES = [/《([^》]{2,40})》/g, /([\u4e00-\u9fa5A-Za-z0-9_\-]{2,24}(?:文档|规范|手册|说明书|README|ADR|PRD))/g];
+const extractMentions = (t: string): string[] => {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const re of MENTION_RES) {
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(t))) {
+      const s = (m[1] ?? m[0]).replace(/\s+/g, " ").trim();
+      if (!s || s.startsWith(".shadow") || seen.has(s)) continue;
+      seen.add(s);
+      out.push(s);
+    }
+  }
+  return out.slice(0, 6);
+};
 import { lineIdFor, parseLine, parseLineHeader, renderLineHeader, renderPointLine, shouldExtend } from "../../domain/lines.js";
 
 export interface CaptureDeps {
@@ -165,12 +183,37 @@ export class Capture {
     const cls = classifyTurn(text);
     const mats = extractPaths(text);
     this.push(id, { kind: "user", text: `用户：${text}`, comp: "", source: "user" });
-    if (sub === "decision") {
-      const stmt = text.slice(0, 160);
+    if (cls === "noise") return;
+
+    // ADR-0039：一条消息可同时含 决策 / 理由 / 背景 / 约束，分面抽取。
+    // 分句只用于「找决策」；理由仍从整条原话取（跨小句的「因为/为了…」也能拿到）。
+    const pushed = new Set<string>();
+    const addDecision = (s: string): void => {
+      const stmt = s.trim().slice(0, 160);
+      if (!stmt || pushed.has(stmt)) return;
+      pushed.add(stmt);
       this.push(id, { kind: "decision", text: `决定 ${stmt}`, statement: stmt, reason: extractReason(text), materials: mats, comp: "", source: "user" });
-    } else if (cls === "background") {
-      // 背景信息（事实/材料/约束）：与决策并列，补采集，供 background 网取用。
-      this.push(id, { kind: "info", text: `信息 ${text}`, materials: mats, comp: "", source: "user" });
+    };
+    const addInfo = (s: string, prefix: string): void => {
+      const t = s.trim();
+      if (!t || pushed.has(`${prefix}${t}`)) return;
+      pushed.add(`${prefix}${t}`);
+      this.push(id, { kind: "info", text: `${prefix}${t}`, materials: mats, comp: "", source: "user" });
+    };
+
+    let decisions = 0;
+    for (const seg of classifySegments(text)) {
+      if (seg.cls === "decision") { addDecision(seg.text); decisions++; }
+    }
+    // 整条仍按原语义落「背景 / 约束」：不把长消息拆成碎信息刷屏。
+    if (cls === "background") addInfo(text, "信息 ");
+    else if (sub === "decision" && decisions === 0) addDecision(text);
+    else if (sub === "reminder") addInfo(text, "约束 ");
+
+    // 自然语言材料提及（非路径）：只进「信息(未核验)」，绝不进材料/证据（D5）。
+    for (const men of extractMentions(text)) {
+      if (mats.some((p) => p.includes(men) || men.includes(p))) continue;
+      addInfo(men, "提及（未核验）：");
     }
   }
 
@@ -419,3 +462,4 @@ export class Capture {
     return n;
   }
 }
+

@@ -100,6 +100,7 @@ export const buildAtomText = (traces: Trace[], opts: AtomTextOpts): string => {
     lines.push(`> 决策：${decisions.slice(0, 8).map((d) => `〔${d.source}〕${cut(d.statement ?? d.text, 120)}`).join("；")}`);
     const reasons = decisions.filter((d) => d.reason);
     if (reasons.length) lines.push(`> 决策理由：${reasons.slice(0, 6).map((d) => `〔${d.source}〕${cut(d.reason, 160)}`).join("；")}`);
+    else lines.push("> 决策理由：未采集");
   }
   lines.push(`> 证据链：来源(决策·动作·用户) · 日期(${opts.date}) · 证据(${materials.slice(0, 6).join("、") || "—"})`);
   lines.push(`> 概况：${actions.length} 动作 · ${users.length} 用户消息 · ${decisions.length} 决策`);

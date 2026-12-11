@@ -89,5 +89,13 @@ const taskDim = await runRead(deps, { dim: "task" });
 assert.equal(taskDim.ok, true);
 if (taskDim.ok) assert.ok(taskDim.value.text.includes("任务轴"), "dim=task 应返回任务轴面");
 
-console.log("✔ read：索引/主题/空命中/10 mode/未知 mode 显式/lab 重定向/信号可达且可清/project 透镜/dim 维读");
+// P1：background 必须真的渲染出「时间线（推断）」段（纯函数有单测；这里堵路由接线缺口）。
+const bg = await runRead(deps, { background: true, topic: "alpha" });
+assert.equal(bg.ok, true, `background 应成功：${bg.ok ? "" : bg.error.message}`);
+if (bg.ok) {
+  assert.ok(bg.value.text.includes("## 时间线（推断）"), `background 应渲染时间线段：\n${bg.value.text.slice(0, 600)}`);
+  assert.ok(bg.value.text.includes("（无时间关联）") || bg.value.text.includes("弱因果"), "时间线段要么无关联、要么给弱因果");
+}
+
+console.log("✔ read：索引/主题/空命中/10 mode/未知 mode 显式/lab 重定向/信号可达且可清/project 透镜/dim 维读/background 时间线");
 

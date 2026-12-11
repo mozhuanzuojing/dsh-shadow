@@ -56,3 +56,27 @@ export const isPromptNoise = (text: unknown): boolean => {
   if (NOISE_HEAD.test(head) || NOISE_ANY.test(head)) return true;
   return PROMPT_PHRASES.some((p) => head.includes(p));
 };
+
+/**
+ * 分句判定（ADR-0039）：长消息里可能同时有「决策 / 理由 / 背景 / 约束」。
+ * 只用于采集侧找决策——**不改 classifyTurn 的全局语义**；对每句复用同一分类器。
+ * 噪声整条在 capture 侧已先排除，这里再挡一次，避免把 prompt 拆成假决策。
+ */
+const SEG_SPLIT = /[。！？!?；;\n，,]+/;
+export const classifySegments = (text: unknown): { cls: TurnClass; text: string }[] => {
+  const t = String(text ?? "").trim();
+  if (!t) return [];
+  const out: { cls: TurnClass; text: string }[] = [];
+  const seen = new Set<string>();
+  for (const raw of t.split(SEG_SPLIT)) {
+    const seg = raw.trim();
+    if (!seg) continue;
+    const cls = classifyTurn(seg);
+    if (!cls || cls === "noise") continue;
+    const key = `${cls}|${seg}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ cls, text: seg });
+  }
+  return out;
+};

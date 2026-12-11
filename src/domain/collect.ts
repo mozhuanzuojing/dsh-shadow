@@ -98,10 +98,10 @@ export const classifyUser = (text: unknown): "decision" | "reminder" | "confirma
   return "";
 };
 
-const REASON_MARK = /(?:因为|由于|理由是|原因是|原因在于|，因为|。因为)/;
+const REASON_MARK = /(?:因为|由于|理由是|原因是|原因在于|，因为|。因为|为了|以便|否则|考虑到|鉴于|取决于|前提是|目的是|免得)/;
 
 export const extractReason = (text: unknown): string => {
-  const m = String(text ?? "").match(new RegExp(`${REASON_MARK.source}([^。；！？\\n]{2,60})`));
+  const m = String(text ?? "").match(new RegExp(`${REASON_MARK.source}([^。；！？，,\\n]{2,60})`));
   return m ? m[1]!.trim() : "";
 };
 
