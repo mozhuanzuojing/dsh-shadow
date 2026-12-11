@@ -6,7 +6,8 @@ import type { Outcome } from "../contract/outcome.js";
 import { params, str, num, bool, type ToolSpec } from "../contract/schema.js";
 import { runRead } from "../engine/read/route.js";
 import { crossWorkspaceRecall } from "../engine/read/cross.js";
-import { promoteGlobal, readGlobalEntries, renderGlobalHit } from "../store/global-memory.js";
+import { promoteGlobal, readGlobalEntries, renderGlobalHit, reviewGlobal, visibleGlobalEntries } from "../store/global-memory.js";
+import { reviewerId } from "../store/global-review.js";
 import { tokenize } from "../domain/text.js";
 import type { ReadDeps, ReadRequest } from "../engine/read/types.js";
 import { runToolset } from "../engine/toolset/run.js";
@@ -103,10 +104,12 @@ const globalSection = async (deps: ReadDeps, req: ReadRequest): Promise<string> 
   if (req.direction || req.inquiry || req.soul || req.taste || req.experience || req.judgment || req.facts) return "";
   try {
     const g = await readGlobalEntries({ fs: deps.fs, home: deps.config.discovery.registryHome });
-    if (!g.ok || !g.value.entries.length) return "";
+    if (!g.ok) return "";
+    const visible = visibleGlobalEntries(g.value.entries);
+    if (!visible.length) return "";
     const tokens = tokenize(q).filter((t) => t.length >= 2);
     if (!tokens.length) return "";
-    const hits = g.value.entries
+    const hits = visible
       .filter((e) => {
         const hay = `${e.key} ${e.text} ${e.verify ?? ""}`.toLowerCase();
         return tokens.some((t) => hay.includes(t.toLowerCase()));
@@ -384,6 +387,8 @@ export const makePromoteTool = (depsFactory: DepsFactory): RegisteredTool => ({
     kind: str("类别：capability=能跑的能力入口 / convention=机器级约定 / preference=个人偏好", { enum: ["capability", "convention", "preference"] }),
     verify: str("怎么验它还有效（命令或可判定条件）；kind=capability 时必填"),
     reason: str("你为什么判断它跨工作区恒真（这句话就是模型的判断依据，会被记录下来）"),
+    provider: str("你的 provider（可选；用于评审时挡自评，跨区模型名不同才有意义）"),
+    model: str("你的模型名（可选；同上）"),
   }),
   output: { schema: { type: "string" }, render: renderText },
   execute: async (args, exec) => {
@@ -421,6 +426,65 @@ export const makePromoteTool = (depsFactory: DepsFactory): RegisteredTool => ({
   },
 });
 
+/**
+ * L0 延迟评审（ADR-0045）：先写先可见，其他区域事后打分。
+ *
+ * 规则（全部机器执行）：评语必填；<3 算低分，**全部低分**才剔除（求同存异）；≥4 算高分，**2 个高分即锁定**，
+ * 锁定后不再接受评审；作者不得自评，同一 `provider+model` 只算一票（换会话刷分不算独立）。
+ */
+export const makeReviewTool = (depsFactory: DepsFactory): RegisteredTool => ({
+  name: "shadow_review",
+  description:
+    "给一条全局记忆（L0）打分，**必须写一句评语**。延迟评审：条目先写先可见；只有所有评审都低分才被剔除；累计 2 个高分即锁定（此后不再改判）。" +
+    "作者不能自评，同一 provider+model 只算一票。低分票的评语就是「哪些区域不成立」的差异说明，会显示在该条目下。",
+  parameters: params({
+    key: str("要评审的全局条目 key（`shadow_promote` 的输出里，或读路径 `[L0 …]` 行尾）"),
+    score: num("1..5：<3 = 低分（否决票），≥4 = 高分（2 个高分即锁定）；action=dismiss 时忽略"),
+    note: str("**必填**一句评语：在你的区域，哪一点不成立/成立。低分票的评语会成为差异附注。"),
+    provider: str("你的 provider（可选；缺省 dsh）"),
+    model: str("你的模型名（可选；与作者相同时会被判为自评而拒收）"),
+    action: str("score=打分（默认）；dismiss=判定某条低分票不合理（该条随即标记为通过）", { enum: ["score", "dismiss"] }),
+    target: str("action=dismiss 时必填：要作废的低分票，形如 `provider/model`"),
+  }),
+  output: { schema: { type: "string" }, render: renderText },
+  execute: async (args, exec) => {
+    try {
+      const d = await depsFactory(exec as ExecLike | undefined);
+      if (!d.ok) return renderPlain(`> ⚠ shadow 不可用（${d.error.code}）：${d.error.message}`);
+      const by = {
+        provider: String(args.provider ?? "").trim() || "dsh",
+        model: String(args.model ?? "").trim() || "unknown",
+      };
+      const r = await reviewGlobal(
+        { fs: d.value.fs, home: d.value.config.discovery.registryHome, now: () => new Date(d.value.clock.now()) },
+        {
+          key: String(args.key ?? ""),
+          by,
+          score: Number(args.score),
+          note: String(args.note ?? ""),
+          action: (String(args.action ?? "score") as "score" | "dismiss"),
+          target: typeof args.target === "string" ? args.target : undefined,
+        },
+      );
+      if (!r.ok) {
+        return renderPlain(
+          `> ⚠ 评审未记录（${r.error.code}）：${r.error.message}\n> 这是**没有记录**，不是记录成功。` +
+            (r.error.detail?.problems ? `\n> - ${(r.error.detail.problems as string[]).join("\n> - ")}` : ""),
+        );
+      }
+      const v = r.value.verdict;
+      const tail =
+        v.status === "locked"
+          ? "已锁定：2 个高分定论，此后不再接受评审。"
+          : v.status === "retracted"
+            ? "已剔除：所有评审均为低分，后续读路径不再展示（记录保留，可审计）。"
+            : "仍可见（未定论）。";
+      return renderPlain(`✔ 已记录 ${reviewerId(by)} 的 ${Number(args.score)}/5\n${renderGlobalHit(r.value.entry)}\n> ${tail}`);
+    } catch (e) {
+      return renderPlain(`> ⚠ shadow_review 内部错误：${e instanceof Error ? e.message : String(e)}`);
+    }
+  },
+});
 export const makeCoreTools = (depsFactory: DepsFactory, toolsetFactory?: ToolsetDepsFactory): RegisteredTool[] => [
   makeReadTool(depsFactory),
   makeRecallTool(depsFactory),
@@ -428,8 +492,12 @@ export const makeCoreTools = (depsFactory: DepsFactory, toolsetFactory?: Toolset
   makeSimilarTool(depsFactory),
   makeAdjudicateTool(depsFactory),
   makePromoteTool(depsFactory),
+  makeReviewTool(depsFactory),
   makeCodeSearchTool(depsFactory),
   makeToolsetTool(toolsetFactory),
 ];
+
+
+
 
 

@@ -77,10 +77,11 @@ const run = async (): Promise<void> => {
 
   // 7) 渲染：带 kind 与 verify，便于当场复核
   const line = renderGlobalHit(w.ok ? w.value.entry : ({} as never));
-  assert.ok(line.includes("[L0 全局·capability]") && line.includes("验证："));
+  assert.ok(line.includes("[L0 全局·capability·未复核]") && line.includes("验证："), `渲染应带评审状态与 verify：${line}`);
 
   console.log("✔ global-memory：模型判断可写 / 同key合并 / 拒收绝对路径与缺verify / 空字段报错 / 有界淘汰 / 渲染带verify");
   void slugKey;
 };
 
 void run();
+

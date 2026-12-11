@@ -1,6 +1,6 @@
 # dsh-shadow v3
 
-> **给 agent 记「为什么」的多维投影记忆——Observer 是中心，文件是投影面；而每个点都带着它那一句话的庞大背景。** 每句话都不是孤零零一句：背后有坐标、证据链、材料、当时的决策与动作。v3 把这份**完整背景随点一起保存**（点内嵌完整正文），再沿「时间 × 同一件事」升维成 线 → 面 → 观察意识；真正的产品仍是「面」，并诚实标出看不到的整全（盲区）。
+> **给 agent 记「为什么」的多维投影记忆——Observer 是中心，文件是投影面；每个点都带着它那一句话的庞大背景。** 一句话背后有坐标、证据链、材料、当时的决策与动作。v3 把**完整背景随点保存**，再沿「时间 × 同一件事」升维成 线 → 面 → 观察意识；产品仍是「面」，并诚实标出盲区。
 >
 > 状态：**v3.1.0（2026-12-11）**。v1 冻结在 `legacy/v1`（tag `legacy-v1`）；升级/回滚见 [MIGRATION](./docs/v2/MIGRATION.md)，变更见 [CHANGELOG](./CHANGELOG.md)。
 > 运行要求：Node ≥ 26、**DSH ≥ 0.2.2-rc.5**（`engines.dsh` 是宿主真正校验的字段，装到更低版本会被判 `incompatible-version`）。
@@ -9,7 +9,7 @@
 
 ## 它做什么
 
-- **采集（背景不丢）**：每个回合压成一个「点」——含**完整背景/线索**（坐标 · 证据链 · 材料 · 用户提示/决策 · 动作 · 概况 · 摘要），点内嵌完整正文，追加进 `.shadow/lines/<…>.md`（`capture.unit=line` 默认，不再一回合一个 atom）。完整背景可**无损重建**（`Σ线内点==原子数`、逐字相等）。
+- **采集（背景不丢）**：每回合压成一个「点」——含**完整背景/线索**（坐标 · 证据链 · 材料 · 用户提示/决策 · 动作 · 摘要），正文内嵌，追加进 `.shadow/lines/<…>.md`（`capture.unit=line` 默认）。可**无损重建**（`Σ线内点==原子数`、逐字相等）。
 - **载体口径**：**点 = 最小不可变 Atom 证据（内藏完整背景）**；**线 = 容器 / 源视图**；atom 文件退为写侧兼容。读 = `atoms ∪ lines`。
 - **默认读先给「面」**：`read_shadow()` / `read_shadow(topic)` 首段是投影「面」（Observer 视角取景 → 组装 Episode/Task/Decision/材料 + 盲区），随后是「下钻：检索点」；`raw:true` 取纯检索。
 - **召回 / 查询**：`recall_shadow(query)` 任务恢复包；`shadow_query` 跨类型查；`read_shadow({project:true, topic})` 给完整面（默认面是 ≤800 字概览）。
@@ -25,7 +25,8 @@
 | `shadow_query` | 3 | 跨类型 ShadowNode（带 evidence） |
 | `recall_similar` | 2 | 相似过往任务卡（当时请求/决策/结果/教训/来源），按相关+新近+重要性召回 |
 | `shadow_adjudicate` | 3 | 用户裁决：correct/withdraw/restore/pin/unpin/retain；全部追加源记录，旧记录不删除 |
-| `shadow_promote` | 5 | L0 全局记忆（跨工作区恒真）：准入=模型判断；护栏=禁绝对路径/必须 verify/同 key 合并/200 条有界 |
+| `shadow_promote` | 7 | L0 全局记忆（跨工作区恒真）：准入=模型判断；护栏=禁正文路径/必须 verify/同 key 合并/200 条有界 |
+| `shadow_review` | 5 | L0 延迟评审：打分+**必填评语**；全低才剔除、2 高分锁定、低分可判不合理⇒通过 |
 | `search_code` | 2 | 工作区代码只读检索：持久索引（语法块 + 增量 + trigram 候选）+ BM25 + tree-sitter 符号 + 向量（默认本地 e5-small 神经模型，失败回落哈希，可选 HTTP）；支持 `.gitignore`/`exclude` |
 | `shadow_toolset` | 4 | 真实能力台账：survey/category/need 只读探测；install 需宿主 `allowed-once` 审批 |
 | `shadow_lab` | 3 | 51 个研究 mode；**无开关，始终注册**；写型需 `write:true` |
@@ -36,7 +37,7 @@
 
 `.shadow` 由会话工作区决定，「在 A 学到的事」默认在 B 查不到。两份来源：
 
-- **自动发现**（默认开，[ADR-0040](./docs/adr/0040-auto-discovery-registry.md)）：工作区把自己登记进用户级账本
+- **自动发现**（默认开，[ADR-0040](./docs/adr/0040-auto-discovery-registry.md)）：工作区登记进用户级账本
   `~/.dsh-shadow/registry.json`；读时优先问**宿主的 `workspaceRegistry`**（契约级），无该服务才退化为扫 DSH 会话存储
   （`session_projcache/*.json` 的 `record.identity.cwd`，1 天一次）。按新鲜度取前 `maxRoots`（默认 5）。
 - **显式根**（`memoryRoots`）：永远优先、不占自动额度、不受新鲜度限制。
@@ -136,6 +137,11 @@ node tools/archive-maintenance.ts --ws="D:/project/local-workbench" --apply --pu
 ## License
 
 MIT
+
+
+
+
+
 
 
 

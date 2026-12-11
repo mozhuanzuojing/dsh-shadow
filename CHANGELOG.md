@@ -4,7 +4,15 @@
 
 ## [Unreleased]
 
-（无）
+**L0 延迟评审（ADR-0045）**——写入即生效的代价是「错判会先被用」，所以补一层**事后**同行评审，而不是先审后放。
+
+- 新增 `shadow_review`：给 L0 条目打分 + **必填一句评语**（评语就是「哪些区域不成立」的差异说明，渲染在条目下）。
+- 规则（全部机器执行）：**先写先可见**（0 票 = `unreviewed`，不设 pending）；**只有全部有效票都 <3 分才剔除**（`retracted`，求同存异：一个区域反对不算否决）；
+  **2 个 ≥4 分的独立票即锁定**（`locked`，终局，此后不再接受评审）；**低分可被判「不合理」⇒ 该条直接 `passed`**（终局）。
+- 独立性：作者不得自评、同一 `provider+model` 只算一票、无评语票作废。
+- 修正 ADR-0044 的护栏口径：`verify` 是**可执行入口**，允许绝对路径（原先连它一起拒了，会把最该共享的能力入口挡在门外）；正文仍禁路径。
+- 测试：`test/unit/global-review.test.ts`（状态机/算术）+ `global-review-store.test.ts`（持久化与状态迁移）；工具数 9→10、schema 预算 6600→7200。
+- **未做**：评审参与率读数（多少条 `unreviewed`）、`retracted` 退回作者工作区。
 
 **L0 全局记忆（ADR-0044）**——实测：7 个工作区 4908 个记忆点里，`jira` 220 处（218 在 local-workbench）、
 `9222` 在 3 个区各一份（已重复持有）、而最该共享的入口 `providers.mts` 出现 **0 次**。缺的不是范围，是没有一层承担机器级能力。
@@ -524,6 +532,7 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
+
 
 
 

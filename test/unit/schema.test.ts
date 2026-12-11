@@ -14,13 +14,16 @@ const toolset = tools.find((t) => t.name === "shadow_toolset")!;
 const similar = tools.find((t) => t.name === "recall_similar")!;
 const code = tools.find((t) => t.name === "search_code")!;
 const promote = tools.find((t) => t.name === "shadow_promote")!;
+const review = tools.find((t) => t.name === "shadow_review")!;
 
 assert.equal(Object.keys(read.parameters.properties).length, 19);
 assert.equal(Object.keys(recall.parameters.properties).length, 2);
 assert.equal(Object.keys(query.parameters.properties).length, 3);
 assert.equal(Object.keys(toolset.parameters.properties).length, 4);
 assert.ok(promote, "应注册 shadow_promote");
-assert.equal(Object.keys(promote.parameters.properties).length, 5);
+assert.equal(Object.keys(promote.parameters.properties).length, 7);
+assert.ok(review, "应注册 shadow_review");
+assert.equal(Object.keys(review.parameters.properties).length, 7);
 assert.ok(similar, "应注册 recall_similar");
 assert.equal(Object.keys(similar.parameters.properties).length, 2);
 assert.ok(code, "应注册 search_code");
@@ -39,12 +42,15 @@ assert.equal(ALL_MODES.length, 62);
 
 const total = tools.reduce((n, t) => n + schemaChars(t), 0);
 // 预算随能力增长：ADR-0044 新增 shadow_promote（+5 参数）后从 6000 抬到 6600；不得再无声抬高。
-assert.ok(total <= 6600, `core schema 应 ≤6600 字符，实际 ${total}`);
+// 预算随能力增长：ADR-0045 新增 shadow_review、promote 增 provider/model（+2）后从 6600 抬到 7200；不得再无声抬高。
+assert.ok(total <= 7200, `core schema 应 ≤7200 字符，实际 ${total}`);
 
 const near = nearestModes("recovry");
 assert.ok(near.includes("recovery"), `nearest 应含 recovery：${near.join(",")}`);
 
 console.log(`✔ schema：read=15 recall=2 query=3 toolset=4 similar=2 search_code=2 · core schema ${total} 字符 · modes 62 (10+1+51)`);
+
+
 
 
 

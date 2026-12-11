@@ -34,14 +34,14 @@ const makeCtx = (): { ctx: any; tools: Map<string, any> } => {
 
 const ws = mkdtempSync(join(tmpdir(), "dsh-shadow-config-"));
 try {
-  // ② 默认：core + lab 全部注册（无开关）。core 数量随能力增长：ADR-0044 新增 shadow_promote ⇒ 9
+  // ② 默认：core + lab 全部注册（无开关）。core 数量随能力增长：ADR-0044 promote + ADR-0045 review ⇒ 10
   const a = makeCtx();
   const cleanupA = apply(a.ctx, { shadowRoot: ws });
   try {
     for (const name of ["read_shadow", "recall_shadow", "shadow_query", "recall_similar", "search_code", "shadow_toolset", "shadow_lab"]) {
       assert.ok(a.tools.has(name), `应始终注册 ${name}`);
     }
-    assert.equal(a.tools.size, 9, `应为 9 个工具（含 shadow_promote），实际 ${[...a.tools.keys()].join(",")}`);
+    assert.equal(a.tools.size, 10, `应为 10 个工具（含 promote/review），实际 ${[...a.tools.keys()].join(",")}`);
   } finally {
     cleanupA();
   }
@@ -52,7 +52,7 @@ try {
   try {
     assert.ok(b.tools.has("shadow_toolset"), "旧 toolset.enabled:false 不应再关闭台账");
     assert.ok(b.tools.has("shadow_lab"), "旧 lab.enabled:false 不应再关闭 lab");
-    assert.equal(b.tools.size, 9);
+    assert.equal(b.tools.size, 10);
   } finally {
     cleanupB();
   }
@@ -60,5 +60,6 @@ try {
   rmSync(ws, { recursive: true, force: true });
 }
 
-console.log("✔ e2e config：功能全启用（9 工具）· 旧 enabled 开关只告警、不能关闭功能");
+console.log("✔ e2e config：功能全启用（10 工具）· 旧 enabled 开关只告警、不能关闭功能");
+
 
