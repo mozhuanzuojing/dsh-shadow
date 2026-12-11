@@ -6,6 +6,15 @@
 
 （无）
 
+**L0 全局记忆（ADR-0044）**——实测：7 个工作区 4908 个记忆点里，`jira` 220 处（218 在 local-workbench）、
+`9222` 在 3 个区各一份（已重复持有）、而最该共享的入口 `providers.mts` 出现 **0 次**。缺的不是范围，是没有一层承担机器级能力。
+
+- 新增 `shadow_promote`：把「跨工作区恒真」的知识（能力入口/机器约定/偏好）写进 `~/.dsh-shadow/global/entries/`。
+  **准入由 DSH 的模型判断**（用户 2026-12-12 决定，不设人工闸），判断理由随条目落盘（`decidedBy:"model"` + `reason`）。
+- 机械护栏（模型判断的下限）：禁含工作区绝对路径（离开工作区即失真）、`capability` 必须带 `verify`、
+  同 `entry` 合并不追加、>200 条按 `updatedAt` 淘汰、每次写入留 `source` 可回退。**拒收显式可见**（不是静默失败）。
+- 读路径：按主题读时追加 `## 全局记忆（L0）` 段，只做词面命中，每条带 `kind` + `verify` 供当场复核。
+- 测试：`test/unit/global-memory.test.ts`（7 组）。**未做**：`9222` 这类跨区重复的「提升 + 删副本」、L0 定时体检。
 ## [3.1.0] — 2026-12-11
 
 **跨工作区只读召回（ADR-0039）+ 自动发现（ADR-0040）**——起因是一条实测：工作区 A 的会话被要求「找 jira」，
@@ -515,6 +524,7 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
+
 
 
 

@@ -47,12 +47,14 @@
 | [0041](./0041-injection-telemetry.md) | 注入点消耗读数：每会话一行（注入次数/字符、主题读次数、消费前灌入量），CLI 汇总 + 「100+ 次注入 / 0 消费」告警 | accepted |
 | [0042](./0042-clock-authority-gate.md) | 时钟权威门：同一判据不许有两个时间源；注入时钟参与判定，墙钟必须 `wall-clock-ok` 标注；`npm run audit:clock` 进 verify | accepted |
 | [0043](./0043-single-source-of-truth-audit.md) | 单一事实源审计：会话 cwd 统一为 `cwdOf`（活会话 > 缓存）；活跃记忆集确认单源（`computeForgetting`）；技能来源冲突列为未决 | accepted |
+| [0044](./0044-global-memory-model-judged.md) | L0 全局记忆：准入由**模型判断**（`shadow_promote`），护栏由机器执行（禁绝对路径/必须 verify/同 key 合并/200 条有界）；读路径带标签追加 | accepted |
 
 ## 状态枚举
 
 `accepted` · `superseded` · `historical` · `proposal` · `frozen`
 
 新增决策：复制 `0000-template.md` 的六行头，编号递增；不改已接受 ADR 的正文，只用新 ADR supersede。
+
 
 
 

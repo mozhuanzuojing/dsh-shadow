@@ -13,7 +13,7 @@
 - **载体口径**：**点 = 最小不可变 Atom 证据（内藏完整背景）**；**线 = 容器 / 源视图**；atom 文件退为写侧兼容。读 = `atoms ∪ lines`。
 - **默认读先给「面」**：`read_shadow()` / `read_shadow(topic)` 首段是投影「面」（Observer 视角取景 → 组装 Episode/Task/Decision/材料 + 盲区），随后是「下钻：检索点」；`raw:true` 取纯检索。
 - **召回 / 查询**：`recall_shadow(query)` 任务恢复包；`shadow_query` 跨类型查；`read_shadow({project:true, topic})` 给完整面（默认面是 ≤800 字概览）。
-- **可核查**：每条记忆带路径句柄与证据指针；派生件可整份重建；坏件 ≠ 空件。完整背景经重建（`read_shadow(topic)` / `loadAtomsFromLines`）可读；点正文为**单行 base64**（防多行/大括号破坏格式），故人工 `grep` 不友好——这是已知权衡，不是背景丢失。
+- **可核查**：每条记忆带路径句柄与证据指针；派生件可整份重建；坏件 ≠ 空件。点正文为**单行 base64**（防格式破坏），人工 `grep` 不友好——已知权衡，不是背景丢失。
 - **降级可见**：读/写/索引失败有 `Signal`，恢复后清除；未知 mode 显式失败。
 
 ## 默认面（v2）
@@ -25,6 +25,7 @@
 | `shadow_query` | 3 | 跨类型 ShadowNode（带 evidence） |
 | `recall_similar` | 2 | 相似过往任务卡（当时请求/决策/结果/教训/来源），按相关+新近+重要性召回 |
 | `shadow_adjudicate` | 3 | 用户裁决：correct/withdraw/restore/pin/unpin/retain；全部追加源记录，旧记录不删除 |
+| `shadow_promote` | 5 | L0 全局记忆（跨工作区恒真）：准入=模型判断；护栏=禁绝对路径/必须 verify/同 key 合并/200 条有界 |
 | `search_code` | 2 | 工作区代码只读检索：持久索引（语法块 + 增量 + trigram 候选）+ BM25 + tree-sitter 符号 + 向量（默认本地 e5-small 神经模型，失败回落哈希，可选 HTTP）；支持 `.gitignore`/`exclude` |
 | `shadow_toolset` | 4 | 真实能力台账：survey/category/need 只读探测；install 需宿主 `allowed-once` 审批 |
 | `shadow_lab` | 3 | 51 个研究 mode；**无开关，始终注册**；写型需 `write:true` |
@@ -35,12 +36,12 @@
 
 `.shadow` 由会话工作区决定，「在 A 学到的事」默认在 B 查不到。两份来源：
 
-- **自动发现**（默认开，[ADR-0040](./docs/adr/0040-auto-discovery-registry.md)）：工作区读写记忆时把自己登记进用户级账本
+- **自动发现**（默认开，[ADR-0040](./docs/adr/0040-auto-discovery-registry.md)）：工作区把自己登记进用户级账本
   `~/.dsh-shadow/registry.json`；读时优先问**宿主的 `workspaceRegistry`**（契约级），无该服务才退化为扫 DSH 会话存储
   （`session_projcache/*.json` 的 `record.identity.cwd`，1 天一次）。按新鲜度取前 `maxRoots`（默认 5）。
 - **显式根**（`memoryRoots`）：永远优先、不占自动额度、不受新鲜度限制。
 
-命中带「跨工作区记忆」段 + 来源根 + 句柄 `<label>::<atomRel>`；根读不到会**点名**。零配置时
+命中带来源根 + 句柄 `<label>::<atomRel>`；根读不到会**点名**。零配置时
 `read_shadow("jira 怎么访问")` 自动命中 `local-workbench` / `深深地凝望`（~0.3 s）。
 
 ```yaml
@@ -120,7 +121,7 @@ node tools/archive-maintenance.ts --ws="D:/project/local-workbench" --apply --pu
 - `forget` 的陈旧类遗忘仍默认关闭（`minHits=0`）；**`maxActive` 默认 2000**（超出按最旧移出活跃集，标 `archived`，文件不删）。要改上限/启用陈旧遗忘需显式配置。Forget≠Delete：只移出活跃集，文件不删。
 - **按线落盘（v3，默认）**：`capture.unit`（默认 `line`）——同一 `session+入口+连续段`把每回合的点**追加到一条线文件** `.shadow/lines/`（不再一回合一个 atom）；`capture.unit:"atom"` 兼容旧写法。读 = `atoms ∪ lines`。`forget.auto`（**默认 `true`**，设 `false` 关闭）按 `forget.staleDays` 自动把冷线移出读路径（入 `.trash`，可回退）；归档用 `tools/archive-lines.ts`（冷但仍可读）。
 - 派生件只在**无参 `read_shadow`** 时物化（`indexes/{materials,affaires,episodes,abstracts}`）；每次物化会 **GC 孤儿派生卡 + 每个 `.history/` 只留最近 2 个版本**（v1 遗留的 `projections/` 不在 GC 范围）；删除 `indexes/` 可整份重建。
-- **按日归档**：无参 `read_shadow` **及 capture 成功写入后（60s 节流）** 把 `date < today` 的 atoms 写成 `.shadow/archive/<date>.jsonl`（完整原文）+ `<date>.md`（导航）+ `_index.json`（count/sha256/rels/逐条 recordHashes）；逐条 hash 校验通过后才移动热文件到 `.shadow/.trash/<date>/`（保留 7 天，过期清理）；pinned 不删；迟到/内容变化会先补写 archive；坏归档返回部分 atoms + Signal。
+- **按日归档**：无参 `read_shadow` 及 capture 写入后（60s 节流）把 `date < today` 的 atoms 写成 `.shadow/archive/<date>.jsonl`（完整原文）+ `<date>.md`（导航）+ `_index.json`（count/sha256/rels/逐条 recordHashes）；逐条 hash 校验通过后才移动热文件到 `.shadow/.trash/<date>/`（保留 7 天，过期清理）；pinned 不删；迟到/内容变化会先补写 archive；坏归档返回部分 atoms + Signal。
   - **仍存在**：真实多进程/断电故障注入未做；`read_shadow` 的 `rel` 是逻辑身份，归档 atom 另带 `archiveRel`；decision/episode 的路径展示已用 archiveRel，但 `memoryRefs` 仍是逻辑 rel；语义 compaction（合并/摘要）与候选预筛（性能）尚未做。
   - **宿主能力限制（真实 DSH fs）**：`dsh-fs-local` 只暴露 read/write，没有 unlink/rename。此宿主上归档副本/manifest 会写入，但**热文件无法物理删除**（只会保留并给出 `HOST_LIMITED` Signal）；GC 跳过，不会刷失败。物理删除需要宿主提供 unlink；这不是数据丢失。
 - lab 与 core **同包**（`src/lab/vendor/`）；ADR-0012 的独立包 `dsh-shadow-lab` 未拆（设计见 [ADR-0013](./docs/adr/0013-lab-package-split.md)）。
@@ -135,4 +136,8 @@ node tools/archive-maintenance.ts --ws="D:/project/local-workbench" --apply --pu
 ## License
 
 MIT
+
+
+
+
 
