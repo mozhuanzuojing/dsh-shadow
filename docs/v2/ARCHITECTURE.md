@@ -52,7 +52,7 @@
 | 层 | 拥有 | 不拥有 |
 |---|---|---|
 | `surface` | 工具名/参数/enum、工具描述、宿主事件、prompt 段 | 业务规则、落盘格式 |
-| `engine/read` | mode 路由、候选召回、排序、预算、信封、loss 披露 | 文件写入、证据裁决 |
+| `engine/read` | mode 路由、候选召回、排序、预算、信封、loss 披露；**读面唯一实现**（`read/face.ts`：`atoms ∪ lines`） | 文件写入、证据裁决 |
 | `engine/write` | 事件→批次→atom、索引触发、失败可见性 | 读侧排序、lab 语义 |
 | `engine/toolset` | 工具集台账：能力目录、探测、审批门、安装、能力预检 | 文件写入、读路径召回 |
 | `engine/derived` | 四类派生件（材料卡/纪要/Episode/abstract）的确定性物化 | 权威内容、召回排序 |
@@ -79,6 +79,7 @@
 读：read_shadow / recall_shadow / shadow_query
   → surface 归一化参数
   → engine/read.route（10 个核心 mode 或召回入口）
+  → engine/read.face（读面唯一实现：atoms ∪ lines；跨根同用，只改预算 atomCap/lineTailFiles）
   → engine/project（默认无参 / 主题读：Observer lens → 面 + 盲区；检索退为下钻；raw:true 跳过）
   → store/source + store/derived 取候选
   → domain.evidence / lifecycle 裁决

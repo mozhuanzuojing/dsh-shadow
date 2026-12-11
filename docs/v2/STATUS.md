@@ -141,6 +141,15 @@
   只搜 IP → 2 条命中；代价：线尾读取 +19–25 ms/根（本机）、+87 ms 首读（WSL/9P），命中缓存后 3–6 ms。
 - 测试：新增 `cross-recall.test.ts`「atoms 多 + 泛词命中时线点仍胜出」、`discovery.test.ts`「只写线的根不被摘除」（两条都做过反向验证）。
 
+### 读面收口（2026-12-12 · `adr/0046`）
+- 问题：`atoms ∪ lines` 这条口径在代码里有三处各自实现（`index.ts` 手并 / `cross.ts` 自算 / `route.ts` 兜底只读 atoms），
+  于是每新增一条读路径就重犯一次——跨根那次故障、以及「测试/CLI 入口看不到线」，是同一个病的两个症状。
+- 改法：新增 `src/engine/read/face.ts`——`withLines`（唯一并线实现）+ `loadMemoryFace`（整张读面）；
+  预算（`atomCap`/`lineTailFiles`）与线错误映射（`lineLoadError`）也归它；存在性口径收口到 `MEMORY_DIRS`（atoms 或 lines）。
+  三处接线全部改走构件：`index.ts` `loadAtoms`、`route.ts` 兜底（`faceOfFallback`，`degraded` 原样透传）、`cross.ts` `loadRootAtoms`。
+- 测试：`test/unit/read-face.test.ts`（并集/同正文不双计/两种预算/兜底入口看得见线），后者做过反向验证（改回 `base` 即红）。
+- 未做：`audit:layers` 的「读路径不得直接 `listAtomFiles`」反向断言（ADR-0046 §5 已留口）。
+
 ### 项目事实（facts，2026-10-30 · `adr/0015`）
 - 从用户原话抽「X 是/=/：<路径>」→ **派生事实**（不写 atoms、可重建）；`read_shadow()` 索引末尾列出，`read_shadow(topic,{facts:true})` 精确查并逐条经 Evidence Gate 核验（`✓ verified / ✗ not_found / ? unavailable`）。
 - `read_shadow` 参数 **12 → 13**（新增 `facts` 透镜）；core mode 仍 10 · core schema 2898 字符（<6000）。

@@ -14,7 +14,7 @@
  * 判定语义（引用/证据）不受本文件影响。根不可用/太旧/被排除都要在 `notes` 里说清楚（ADR-0049）。
  */
 
-import { ATOMS_DIR, LINES_DIR, SHADOW_DIR } from "../../contract/paths.js";
+import { MEMORY_DIRS, SHADOW_DIR } from "../../contract/paths.js";
 import { tmpdir } from "node:os";
 import type { DiscoveryConfig } from "../../contract/config.js";
 import { ok, type Outcome } from "../../contract/outcome.js";
@@ -127,7 +127,7 @@ const hasMemory = async (fs: FsPort, root: string): Promise<{ ok: boolean; fresh
   let found = false;
   let freshAtMs = 0;
   let code = "NOT_FOUND";
-  for (const dir of [ATOMS_DIR, LINES_DIR]) {
+  for (const dir of MEMORY_DIRS) {
     const st = await fs.stat(`${norm(root)}/${dir}`);
     if (st.ok) {
       found = true;

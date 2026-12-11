@@ -19,10 +19,9 @@ import { dateOf, type Clock } from "../../contract/time.js";
 import type { AtomMeta, ParsedAtom } from "../../contract/types.js";
 import { snippetFor } from "../../domain/rank.js";
 import { tokenize } from "../../domain/text.js";
-import { listAtomFiles, readAtom } from "../../store/atoms.js";
-import { loadAtomsFromLinesCached, unionByRel } from "../lines.js";
 import { isRemoteWorkspace } from "../../store/fs.js";
 import { discoverRoots } from "./discover.js";
+import { loadMemoryFace } from "./face.js";
 import { bm25Fallback, scoreAtoms, type ScoredAtom } from "./recall.js";
 import type { ReadDeps } from "./types.js";
 
@@ -117,9 +116,9 @@ const todayOf = (deps: ReadDeps): string => {
 };
 
 /**
- * 读一个根：`atoms`（最近 cap 个）**并** `lines`（最近 `LINES_TAIL_FILES` 个线文件），60s 进程内缓存。
+ * 读一个根：**最近 cap 个 atom ∪ 最近 `LINES_TAIL_FILES` 个线文件**，60s 进程内缓存。
  *
- * 读面口径与本工作区一致（`src/index.ts` 的 `loadAtoms` 也是 atoms ∪ lines，ADR-0026 Phase D）：
+ * 读面口径走唯一实现 `engine/read/face.ts`（与本工作区读路径同一套）：
  * atoms 与线点进**同一个候选池**打分，谁分高谁上——不设「atoms 零命中才看线」的兜底分支。
  * 为什么不再裁到 cap：atoms 窗口保持原样（不因并线把老 atom 挤出可召回面），线只**额外**补最近这段。
  */
@@ -132,24 +131,10 @@ const loadRootAtoms = async (
   const hit = rootCache.get(key);
   const now = Date.now(); // wall-clock-ok: 进程内 60s 读缓存 TTL，与记忆日期无关
   if (hit && now - hit.at < ROOT_CACHE_TTL_MS) return { ok: true, atoms: hit.atoms };
-  const files = await listAtomFiles(deps.fs, root);
-  if (!files.ok) return { ok: false, code: files.error.code };
-  const recent = files.value.slice(Math.max(0, files.value.length - cap));
-  const fromAtoms: ParsedAtom[] = [];
-  for (const f of recent) {
-    const atom = await readAtom(deps.fs, root, f.rel);
-    if (atom.ok) fromAtoms.push(atom.value);
-  }
-  // 线读不出来不改变 atoms 的可用性（atoms 仍是账本）；但不要静默——错误留给评分后的信号面。
-  let fromLines: ParsedAtom[] = [];
-  try {
-    fromLines = (await loadAtomsFromLinesCached(deps.fs, root, { tailFiles: LINES_TAIL_FILES })).atoms;
-  } catch {
-    fromLines = [];
-  }
-  const merged = unionByRel(fromLines, fromAtoms);
-  cacheSet(key, merged, now);
-  return { ok: true, atoms: merged };
+  const face = await loadMemoryFace(deps.fs, root, { atomCap: cap, lineTailFiles: LINES_TAIL_FILES });
+  if (!face.ok) return { ok: false, code: face.error.code };
+  cacheSet(key, face.value.atoms, now);
+  return { ok: true, atoms: face.value.atoms };
 };
 
 /**

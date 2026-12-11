@@ -21,6 +21,8 @@ import { computeForgetting, renderForgetNotice } from "../../domain/lifecycle.js
 import { pinStateBySource } from "./recall.js";
 import { cleanRetrievalAtoms } from "./recall.js";
 import { archiveDays, loadAllAtoms } from "../../store/archive.js";
+import type { LoadAtomsResult } from "../../store/atoms.js";
+import { lineLoadError, withLines } from "./face.js";
 import { budgetText, envelope } from "./render.js";
 import {
   contextView, decisionView, episodeView, indexView, knowledgeView, manifestView,
@@ -345,21 +347,34 @@ const lensText = async (deps: ReadDeps, req: ReadRequest, atoms: ParsedAtom[]): 
   return undefined;
 };
 
+/**
+ * 兜底载入器（没有注入 `loadAtoms`：测试 / CLI）也要按同一读面口径并线。
+ * `degraded` 等既有字段原样透传（spread），不让这条路径变成「少一半记忆」的隐性降级。
+ */
+const faceOfFallback = async (deps: ReadDeps, value: LoadAtomsResult): Promise<{ ok: true; value: LoadAtomsResult }> => {
+  const face = await withLines(deps.fs, deps.ws, value.atoms);
+  return { ok: true, value: { ...value, atoms: face.atoms, errors: [...value.errors, ...face.lineErrors.map(lineLoadError)] } };
+};
+
 export const runRead = async (deps: ReadDeps, req: ReadRequest): Promise<Outcome<ReadResult>> => {
   const started = Date.now(); // wall-clock-ok: 只用来算耗时（ms），不进任何日期判定
   const modeRes = normalizeMode(req);
   if (!modeRes.ok) return modeRes;
 
-  const loaded = deps.loadAtoms ? await deps.loadAtoms() : await loadAllAtoms(deps.fs, deps.ws);
-  if (!loaded.ok) {
+  const base = deps.loadAtoms ? await deps.loadAtoms() : await loadAllAtoms(deps.fs, deps.ws);
+  if (!base.ok) {
     deps.signals.note(
       "atoms",
-      loaded.error.code,
-      loaded.error.message,
+      base.error.code,
+      base.error.message,
       "本次召回无法读取 `.shadow/atoms`：结果可能是空的，但不代表「没有记忆」；请先修复读权限/路径。",
     );
-    return loaded;
+    return base;
   }
+  // 读面唯一实现（engine/read/face.ts）：atoms ∪ lines。
+  // 注入了 loadAtoms 的组合根（index.ts）已经并过线；这里补「测试/CLI 没注入」的兜底路径——
+  // 否则同一个工作区在两条入口上会看到两套「记忆」（2026-12-12 实测：兜底只读 atoms，线里的记录读不到）。
+  const loaded = deps.loadAtoms ? base : await faceOfFallback(deps, base.value);
   deps.signals.clear("atoms");
   const atoms = loaded.value.atoms;
   if (!deps.loadAtoms) deps.syncIndex?.(atoms);

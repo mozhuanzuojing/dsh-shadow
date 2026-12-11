@@ -11,8 +11,9 @@ import { systemClock } from "./contract/time.js";
 import type { ContextStatus } from "./contract/types.js";
 import { SignalStore } from "./engine/signals.js";
 import type { ReadDeps } from "./engine/read/types.js";
+import { lineLoadError, withLines } from "./engine/read/face.js";
 import { Capture } from "./engine/write/capture.js";
-import { loadAtomsFromLinesCached, unionByRel, forgetColdLines } from "./engine/lines.js";
+import { forgetColdLines } from "./engine/lines.js";
 import type { FsPort } from "./store/fs.js";
 import { HostFs } from "./store/host-fs.js";
 import { IndexCache } from "./store/index-cache.js";
@@ -432,11 +433,11 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
       loadAtoms: async () => {
         const loaded = idx ? await indexCache.load(idx, fsPort, resolved.ws, config.index.verify) : await loadAtoms(fsPort, resolved.ws);
         if (!loaded.ok) return loaded;
-        // ADR-0026 Phase D：读 = atoms(热/新点) ∪ lines(含迁走的老点)，按 rel 去重——迁移后不丢老记忆。
-        const fromLines = await loadAtomsFromLinesCached(fsPort, resolved.ws);
-        if (!fromLines.atoms.length) return loaded;
-        const lineErrs = fromLines.errors.map((m) => ({ rel: /^([^\s:]+)/.exec(m)?.[1] ?? "", code: "LINE", message: m }));
-        return ok({ atoms: unionByRel(fromLines.atoms, loaded.value.atoms), errors: [...loaded.value.errors, ...lineErrs] });
+        // 读面唯一实现（engine/read/face.ts）：atoms(热/新点) ∪ lines(含迁走的老点)，
+        // 按 rel / 正文去重——迁移后不丢老记忆，v3 的新记忆（只落线）也不会读不到。
+        const face = await withLines(fsPort, resolved.ws, loaded.value.atoms);
+        if (!face.fromLines) return loaded;
+        return ok({ atoms: face.atoms, errors: [...loaded.value.errors, ...face.lineErrors.map(lineLoadError)] });
       },
       syncIndex: (atoms) => {
         if (!index) return;

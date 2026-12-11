@@ -49,6 +49,7 @@
 | [0043](./0043-single-source-of-truth-audit.md) | 单一事实源审计：会话 cwd 统一为 `cwdOf`（活会话 > 缓存）；活跃记忆集确认单源（`computeForgetting`）；技能来源冲突列为未决 | accepted |
 | [0044](./0044-global-memory-model-judged.md) | L0 全局记忆：准入由**模型判断**（`shadow_promote`），护栏由机器执行（禁绝对路径/必须 verify/同 key 合并/200 条有界）；读路径带标签追加 | accepted |
 | [0045](./0045-l0-delayed-peer-review.md) | L0 延迟评审：先写先可见；评语必填；**全部低分才剔除**（求同存异）、**2 个高分即锁定**；作者不得自评、同模型只算一票 | accepted |
+| [0046](./0046-read-face-single-source.md) | 读面单一事实源：`atoms ∪ lines` 只有一个构造函数（`engine/read/face.ts`），预算与线错误也归它；存在性口径收口到 `MEMORY_DIRS` | accepted |
 
 ## 状态枚举
 

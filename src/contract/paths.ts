@@ -9,6 +9,8 @@ export const SHADOW_DIR = ".shadow";
 export const ATOMS_DIR = `${SHADOW_DIR}/atoms`;
 /** v3 的写入面：线容器（点按 session+entry 归并，点内嵌完整 atom 正文）。新记忆只落这里。 */
 export const LINES_DIR = `${SHADOW_DIR}/lines`;
+/** 「有记忆」的目录集合：任一存在即算（发现面用；读面见 `engine/read/face.ts`）。 */
+export const MEMORY_DIRS = [ATOMS_DIR, LINES_DIR] as const;
 export const INDEXES_DIR = `${SHADOW_DIR}/indexes`;
 export const INDEX_DB = `${INDEXES_DIR}/index.sqlite`;
 export const INDEX_MD = `${INDEXES_DIR}/_index.md`;
