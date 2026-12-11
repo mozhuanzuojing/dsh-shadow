@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+（无）
+
+## [3.1.0] — 2026-12-11
+
 **跨工作区只读召回（ADR-0039）+ 自动发现（ADR-0040）**——起因是一条实测：工作区 A 的会话被要求「找 jira」，
 而 `.shadow` 按会话工作区隔离，A 的 1972 个点里只有 1 个提到 jira，答案在另一个工作区的 218 个点里，
 **读不到，不是没查**。用户随后要求「像 nacos 一样自动发现，让 DSH 协助」。
@@ -511,6 +515,7 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
+
 
 
 
