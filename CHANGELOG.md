@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+（无）
+
+## [3.2.0] — 2026-12-12
+
+**跨根读面并入线记忆（68f587a）**
+- v3 只写 `.shadow/lines` 的根不再被判「没有记忆」：根判定改为 `atoms ∪ lines` 任一存在即可；
+  之前 U8GRM、2026年终 这类只落线的根会在会话启动时被当成死根摘除（实测各 19/5 个线点），最近的对话因此不可召回。
+
+**回合分段 + 材料提及 + 时间线（de8ad14）**
+- capture 按 `classifyTurn`/`classifySegments` 分段；自然语言材料提及（《…》/xx文档|规范|手册|README|ADR|PRD）
+  只进「信息(未核验)」，**不进** evidence/material 边（ADR-0039 D5）。
+- `domain/timeline.ts`：时间线纯派生（只读、无 LLM/时钟/随机；边带 derivation/confidence）。
+- 测试：capture-mentions / capture-segments / timeline。
 **L0 延迟评审（ADR-0045）**——写入即生效的代价是「错判会先被用」，所以补一层**事后**同行评审，而不是先审后放。
 
 - 新增 `shadow_review`：给 L0 条目打分 + **必填一句评语**（评语就是「哪些区域不成立」的差异说明，渲染在条目下）。
@@ -532,6 +545,7 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
+
 
 
 
