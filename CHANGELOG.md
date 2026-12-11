@@ -6,6 +6,27 @@
 
 （无）
 
+## [3.2.1] — 2026-12-12
+
+**DSH 0.3.0-alpha.1 实机复验 + 兼容下限抬升**
+- `engines.dsh` 由 `>=0.2.2-rc.5` 抬到 **`>=0.3.0-alpha.1`**：下限取实测通过版本（ADR-0038 口径不变，
+  仍只写 `engines.dsh`、不写 `dsh.compatibility.dshReleases`）。
+- **修 `HostFs` 对 0.3.x `fs` 契约的适配（真实降级，不影响加载）**：0.3.0-alpha.1 的 `fs` 服务契约只有
+  `moveFile` / `deleteFile`，没有 `rename` / `unlink`（也没有 `mkdirp`）。旧实现按 `unlink`/`rename`
+  探测能力 ⇒ `canUnlink=false`：归档只告警“热文件保留（物理删除需宿主提供 unlink）”，**永不删除**；
+  `rename` 退化为 copy 后 `unlink` 失败（目标已写、源仍在 ⇒ 归档副本与热文件重复）。
+  现改为优先走 `moveFile` / `deleteFile`；`moveFile` 返回 `sourceDeleted:false` 时按
+  “已发布目标但保留源”显式失败，不当成功。`mkdirp` 无契约方法时仍为「无需动作」，
+  依据是宿主的写入/移动由 `dsh-util-file-operations` 先 `fs.mkdir(recursive)` 建父目录（写失败会显式报错）。
+  测试：`test/unit/host-fs.test.ts` 新增 0.3.x 形态 fake（只有 moveFile/deleteFile）与“部分成功不报成功”两条。
+- 复验依据：运行中宿主 `Runtime.getVersion()` = `0.3.0-alpha.1`（`cordis_inspect`），插件仍以 duck-type
+  方式挂载；按 0.2.2-rc.5 → 0.3.0-alpha.1 的五组升级指南逐条对读它用到的宿主面——服务
+  `tools` / `approval` / `systemPrompt` / `skills` / `fs` / `sandboxPolicy` / `workspaceRegistry` / `agents`，
+  事件 `fs/observed` / `tools/result` / `goal/changed` / `session/event` / `agent/turn-stopping` / `session/flush`——
+  签名与 payload 形状在 0.3.0-alpha.1 未变，无其它断裂；`npm run verify` 100/100。
+- 未做：`Workspace.updatedAt` 在 0.3.0 是字符串，`Number(updatedAt)||0` 只影响发现排序的 freshest 判断
+  （path/title 发现不受影响），本次不改。
+
 ## [3.2.0] — 2026-12-12
 
 **跨根读面并入线记忆（68f587a）**
@@ -545,8 +566,6 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
-
-
 
 
 

@@ -48,11 +48,15 @@ export class HostFs implements FsPort {
   }
 
   get atomicRename(): boolean {
-    return typeof this.rawOrNull()?.rename === "function";
+    const r = this.rawOrNull();
+    // 0.3.x 的 `fs` 契约只有 moveFile，没有 rename（见 DSH 0.3.0-alpha.1 的 fs 服务契约）。
+    return typeof r?.rename === "function" || typeof r?.moveFile === "function";
   }
 
   get canUnlink(): boolean {
-    return typeof this.rawOrNull()?.unlink === "function";
+    const r = this.rawOrNull();
+    // 0.3.x 的 `fs` 契约只有 deleteFile，没有 unlink。
+    return typeof r?.unlink === "function" || typeof r?.deleteFile === "function";
   }
 
   /** 同一底层 fs，换 session 策略（同一会话/agent 的写围栏）。 */
@@ -168,9 +172,31 @@ export class HostFs implements FsPort {
   }
 
   async rename(from: string, to: string): Promise<Outcome<void>> {
+    const raw = this.rawOrNull();
+    // 0.3.x 的契约用 moveFile：发布目标（原子）后再删源，源没删掉是「部分成功」，不能当成功。
+    if (raw && typeof raw.moveFile === "function" && typeof raw.rename !== "function") {
+      try {
+        const a = await this.target(from);
+        const b = await this.target(to);
+        const u = unwrap<any>(await raw.moveFile(a, b, {}), `${from} → ${to}`);
+        if (!u.ok) return u;
+        const out = (u.value ?? {}) as { sourceDeleted?: boolean; sourceFailure?: { message?: string } };
+        if (out.sourceDeleted === false) {
+          return err(
+            "IO",
+            `宿主 fs moveFile 已发布目标但保留源：${from} → ${to}（${out.sourceFailure?.message ?? "源未删除"}）`,
+            { path: from },
+            true,
+          );
+        }
+        return ok(undefined);
+      } catch (e) {
+        return mapHostError<void>(e, `${from} → ${to}`);
+      }
+    }
     // 宿主 fs 可能只暴露 read/write/unlink，没有 rename。此时退化为 copy→verify→unlink：
     // 不声称原子（atomicRename 仍为 false），但保证“目标写成功且回读一致”后才删源。
-    if (typeof this.raw.rename !== "function") {
+    if (typeof raw?.rename !== "function") {
       const parent = dirname(to);
       if (parent && parent !== to) {
         const mk = await this.mkdirp(parent);
@@ -202,16 +228,25 @@ export class HostFs implements FsPort {
   }
 
   async unlink(p: string): Promise<Outcome<void>> {
-    if (typeof this.raw.unlink !== "function") return err("UNAVAILABLE", `宿主 fs 不支持 unlink：${p}`);
+    const raw = this.rawOrNull();
     try {
-      const r = await this.raw.unlink(await this.target(p));
-      return unwrap<void>(r, p);
+      if (raw && typeof raw.unlink === "function") {
+        return unwrap<void>(await raw.unlink(await this.target(p)), p);
+      }
+      if (raw && typeof raw.deleteFile === "function") {
+        const u = unwrap<any>(await raw.deleteFile(await this.target(p)), p);
+        return u.ok ? ok(undefined) : u;
+      }
+      return err("UNAVAILABLE", `宿主 fs 不支持 unlink/deleteFile：${p}`);
     } catch (e) {
       return mapHostError<void>(e, p);
     }
   }
 
   async mkdirp(p: string): Promise<Outcome<void>> {
+    // 0.3.x 的 `fs` 契约没有 mkdirp：宿主写入/移动由 dsh-util-file-operations 先
+    // `fs.mkdir(dir, { recursive: true })` 建父目录，所以这里无 mkdirp 时是「无需动作」，
+    // 而不是「假装创建成功」——目录的真实存在由随后的写入保证（写失败会显式报错）。
     if (typeof this.raw.mkdirp !== "function") return ok(undefined);
     try {
       const r = await this.raw.mkdirp(await this.target(p));
@@ -221,4 +256,3 @@ export class HostFs implements FsPort {
     }
   }
 }
-

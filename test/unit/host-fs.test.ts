@@ -69,4 +69,71 @@ import { HostFs } from "../../dist/store/host-fs.js";
   if (!missing.ok) assert.equal(missing.error.code, "NOT_FOUND");
 }
 
-console.log("✔ host-fs：未就绪 UNAVAILABLE、stat=undefined→NOT_FOUND、惰性就绪、无 rename 时 copy+verify+unlink");
+// 5) DSH 0.3.x 形态：fs 契约只有 moveFile / deleteFile（没有 rename / unlink / mkdirp）。
+//    必须走契约方法；否则 canUnlink=false 会让归档永远不删热文件，rename 会在复制后报错、留下重复。
+{
+  const files = new Map<string, string>([["/a", "hello"]]);
+  const calls: string[] = [];
+  const raw = {
+    resolve: async (p: string) => ({ displayPath: p }),
+    readText: async (t: any) => {
+      if (!files.has(t.displayPath)) throw new Error(`ENOENT: ${t.displayPath}`);
+      return files.get(t.displayPath)!;
+    },
+    writeText: async (t: any, text: string) => {
+      files.set(t.displayPath, text);
+      return { size: text.length };
+    },
+    moveFile: async (a: any, b: any) => {
+      calls.push(`moveFile ${a.displayPath}->${b.displayPath}`);
+      if (!files.has(a.displayPath)) throw new Error(`FS_NOT_FOUND: ${a.displayPath}`);
+      files.set(b.displayPath, files.get(a.displayPath)!);
+      files.delete(a.displayPath);
+      return {
+        sourceBefore: "hello",
+        destination: { operation: "create", version: "v1", before: null, after: "hello" },
+        sourceDeleted: true,
+      };
+    },
+    deleteFile: async (t: any) => {
+      calls.push(`deleteFile ${t.displayPath}`);
+      if (!files.delete(t.displayPath)) throw new Error(`FS_NOT_FOUND: ${t.displayPath}`);
+      return { before: "x" };
+    },
+    listDir: async () => [],
+  };
+  const fs = new HostFs(raw);
+  assert.equal(fs.canUnlink, true, "deleteFile 必须算作可删（否则归档永远不删热文件）");
+  assert.equal(fs.atomicRename, true, "moveFile 必须算作可改名");
+  const moved = await fs.rename("/a", "/b");
+  assert.equal(moved.ok, true);
+  assert.equal(files.get("/b"), "hello", "目标内容必须等于源");
+  assert.equal(files.has("/a"), false, "源必须删除");
+  assert.ok(calls.some((c) => c.startsWith("moveFile")), "必须调用 moveFile，而不是 copy+unlink");
+  const removed = await fs.unlink("/b");
+  assert.equal(removed.ok, true);
+  assert.ok(calls.some((c) => c.startsWith("deleteFile")), "必须调用 deleteFile");
+
+  // 6) moveFile 发布目标但保留源 ⇒ 不能报成功（否则同一条线会既在热区又在归档里）
+  files.set("/c", "x");
+  const partial = new HostFs({
+    ...raw,
+    moveFile: async (_a: any, b: any) => {
+      files.set(b.displayPath, "x");
+      return {
+        sourceBefore: null,
+        destination: {},
+        sourceDeleted: false,
+        sourceFailure: { code: "FS_PERMISSION_DENIED", message: "denied" },
+      };
+    },
+  });
+  const half = await partial.rename("/c", "/d");
+  assert.equal(half.ok, false, "源未删除必须显式失败");
+  if (!half.ok) assert.match(half.error.message, /保留源/);
+}
+
+console.log(
+  "✔ host-fs：未就绪 UNAVAILABLE、stat=undefined→NOT_FOUND、惰性就绪、无 rename 时 copy+verify+unlink、" +
+    "0.3.x moveFile/deleteFile 契约、部分成功不报成功",
+);
