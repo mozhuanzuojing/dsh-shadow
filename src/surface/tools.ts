@@ -64,6 +64,7 @@ const executeRead = async (depsFactory: DepsFactory, args: Record<string, unknow
     if (!d.ok) return renderPlain(`> ⚠ shadow 不可用（${d.error.code}）：${d.error.message}`);
     const req = toRequest(args);
     const r = await runRead(d.value, req);
+    if (req.topic) d.value.onTopicRead?.(String((exec as any)?.agent?.session?.id ?? ""));
     const base = renderReadOutcome(r, d.value.signals);
     return base + (await crossSection(d.value, req));
   } catch (e) {

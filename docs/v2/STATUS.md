@@ -163,6 +163,13 @@
 6. **自动召回 auto-recall**（`adr/0018`/`adr/0023`）：**已实现 + 真机已验证 + 无开关常开**（`autoRecall.limit` 仍限 1..5）；文件探针显示 `text()` 每步被调用、turn-stopping 后 `cache-refreshed cards=1`、下一轮 `text() injected … hintChars=140`。
 7. **代码检索**（`adr/0019`/`0020`/`0021`/`0022`/`0023`）：**阶段 1** `search_code`、**阶段 2** tree-sitter 符号、**阶段 3** 向量检索均已接入且**无开关**；**Cursor 式索引**（语法块 + 增量刷新 + trigram 候选 + BM25）与**本地神经向量**（`Xenova/multilingual-e5-small`，q8；失败回落哈希）已实现。HTTP embedding 仍不可用（网关 500）。
 
+### 注入点消耗读数（2026-12-11 · `adr/0041`）
+- 起因：上一轮量出「一个会话被自动召回注入 828 次、去重仅 12 种标题，`recall_shadow` 全程只调 1 次」——
+  注入物退化成常量横幅，而此前**没有任何读数**能发现这件事。
+- 机制：`InjectionTracker` 在内存里按会话累加（注入面 / 次数 / 字符 / 主题读次数 / 消费前字符），
+  `session/flush` 与 dispose 时**每会话一行**写 `<ws>/.shadow/telemetry/injections-<date>.jsonl`。
+- 读数：`node tools/injection-stats.ts <ws> [--json] [--days N]`；判据是**单会话 100+ 次注入 / 0 次主题读**（横幅化）。
+- 边界：只在 flush 落盘（崩溃丢本轮，可接受）；消费率低 ≠ 注入有害；`cross-section` 暂不计入。
 ## 关键数字（可重放）
 
 ```powershell
@@ -185,6 +192,7 @@ node test/parity/topic.test.ts
 - DB-first 默认按**文件名集合**判断新鲜度；原地改已有 atom 内容用 `index.verify:"full"`（size/mtime）或删 SQLite 重建。
 - 读路径会写 telemetry（query-log/hits，默认开；`telemetry.*` 可关）；atoms 与 curated source 不改。
 - 合成 oracle 的 topic 排序有 3 条已知偏差（q02/q07/q10），见 PARITY §4.3。
+
 
 
 

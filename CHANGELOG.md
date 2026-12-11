@@ -44,6 +44,19 @@
   `local-workbench` 与 `深深地凝望`（后者记着「唯一可程序控制的 Chrome = 9222 + `.chrome-jira-debug`」）。
 - **未做**（如实）：跨根并入自动召回卡片（每轮读整根代价高，且自动召回另有无信息量卡片的问题）；ADR-0028 的 `userRoot` 持久化形态。
 
+**注入点消耗读数（ADR-0041）**——起因：上一轮量出「一个会话被自动召回注入了 828 次、去重仅 12 种标题，
+而 11716 条记录里 `recall_shadow` 只调了 1 次」。这类注入此前**没有任何消耗读数**：测试全绿、日志无错，
+但没人知道它是被用上了还是被无视了（「绿着但没有判别力」）。
+
+- `src/engine/telemetry/injections.ts`：`InjectionTracker`（note/consume/take，纯内存累加）+ JSONL 落盘 +
+  解析/汇总。**每会话一行**写到 `<ws>/.shadow/telemetry/injections-<date>.jsonl`（不按步写，避免日志变噪声）。
+- 口径：`consumed` = 注入之后发生的**主题读**次数（`recall_shadow` / `read_shadow({topic})` / `shadow_query`）；
+  `charsBeforeConsume` = 那些消费前累计被灌入的字符量（消费时清零，注入次数不清零）。
+- 接线：两个 prompt 面（自动召回、跨工作区静态清单）`note`；`depsFactory.onTopicRead` 触发 `consume`；
+  `session/flush` 与插件 dispose 各写一次。写失败不阻塞会话。
+- CLI：`node tools/injection-stats.ts <ws> [--json] [--days N]`——按注入面汇总 + **单会话「100+ 次注入 / 0 次消费」告警**；
+  没有遥测目录时 exit 2 并说清原因（不是「0 次」）。
+- 测试：`test/unit/injection-telemetry.test.ts`（累加/消费清零/无注入不写行/坏行计数/rollup）。
 ## [3.0.14] — 2026-11-25
 
 **口径与账本补齐版**（不改功能代码）。动机：3.0.13 已上 npm，但随包元数据与文档口径有多处不一致。
@@ -482,4 +495,5 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
+
 

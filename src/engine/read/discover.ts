@@ -182,7 +182,9 @@ export const discoverRoots = async (
 
   const lastScan = reg.ok ? reg.value.lastScanAt ?? "" : "";
   // 宿主已经给出工作区清单时不必扫私有会话存储（扫描只在「宿主没有这个服务」时兜底）。
-  const scanDue = hostKnown === 0 && cfg.dshScan !== false && (!reg.ok || !lastScan || Date.now() - Date.parse(lastScan) > DAY_MS);
+  // 时间比较必须用**注入的时钟**（与写 lastScanAt 的是同一个），否则「测试冻结时钟 / 宿主时钟偏移」时节流失效。
+  const nowMs = deps.clock.now().getTime();
+  const scanDue = hostKnown === 0 && cfg.dshScan !== false && (!reg.ok || !lastScan || nowMs - Date.parse(lastScan) > DAY_MS);
   if (scanDue) {
     const scanned = await scanDshSessions(deps.fs, cfg.registryHome || defaultHome());
     if (!scanned.ok) {
@@ -216,7 +218,7 @@ export const discoverRoots = async (
 
   if (!reg.ok) return { roots: out, notes, registry: state };
 
-  const cutoff = Date.now() - Math.max(1, cfg.staleDays) * DAY_MS;
+  const cutoff = nowMs - Math.max(1, cfg.staleDays) * DAY_MS;
   let skippedStale = 0;
   let skippedMissing = 0;
   let skippedExcluded = 0;
@@ -295,6 +297,7 @@ export const registerWorkspace = async (
   }
   return upsertRegistryEntry({ fs, home }, { ...patch, atoms, source: "self" });
 };
+
 
 
 

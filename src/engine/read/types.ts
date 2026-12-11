@@ -32,6 +32,8 @@ export interface ReadDeps {
    * 存在就用它当首选发现源（契约级、不需要扫 DSH 的私有存储）；不存在/抛错 ⇒ 退化为账本 + 会话文件扫描。
    */
   hostWorkspaces?: () => { path: string; title?: string; updatedAt?: number }[];
+  /** 主题读发生时的回调（注入点消耗读数，ADR-0041）：由组合根注入，engine 不依赖 telemetry 实现。 */
+  onTopicRead?: (sessionId: string | undefined) => void;
 }
 
 export interface ReadRequest {
@@ -82,3 +84,4 @@ export interface ReadResult {
   returned: number;
   dropped: number;
 }
+
