@@ -14,7 +14,7 @@
  * 判定语义（引用/证据）不受本文件影响。根不可用/太旧/被排除都要在 `notes` 里说清楚（ADR-0049）。
  */
 
-import { ATOMS_DIR, SHADOW_DIR } from "../../contract/paths.js";
+import { ATOMS_DIR, LINES_DIR, SHADOW_DIR } from "../../contract/paths.js";
 import { tmpdir } from "node:os";
 import type { DiscoveryConfig } from "../../contract/config.js";
 import { ok, type Outcome } from "../../contract/outcome.js";
@@ -33,7 +33,7 @@ export interface DiscoveredRoot {
    * self=工作区自注册进账本；dsh-scan=从 DSH 会话文件补扫（宿主没有该服务时的兜底）。
    */
   source: "explicit" | "workspace-registry" | "self" | "dsh-scan";
-  /** `.shadow/atoms` 目录的 mtime（拿不到时为 0）——用来判断「这个根还有没有人在写」。 */
+  /** `.shadow/atoms` 或 `.shadow/lines` 的 mtime（取较大者；都拿不到时为 0）——判断「这个根还有没有人在写」。 */
   freshAtMs: number;
 }
 
@@ -116,15 +116,32 @@ export const scanDshSessions = async (
   return ok({ cwds: [...cwds.entries()].map(([cwd, at]) => ({ cwd, at })), scanned, errors });
 };
 
-const hasAtoms = async (fs: FsPort, root: string): Promise<{ ok: boolean; freshAtMs: number; code?: string }> => {
-  const st = await fs.stat(`${norm(root)}/${ATOMS_DIR}`);
-  if (!st.ok) return { ok: false, freshAtMs: 0, code: st.error.code };
-  return { ok: true, freshAtMs: Number(st.value.mtimeMs) || 0 };
+/**
+ * 一个根「有没有记忆」：`.shadow/atoms`（历史账本）**或** `.shadow/lines`（v3 写入面）存在即可。
+ *
+ * 旧口径只看 `.shadow/atoms` ⇒ v3 只写线的根被判成「根不存在」：既不能参与跨根召回，
+ * 还会被 `pruneRegistryEntries` 从账本里**删掉**（2026-12-12 实测：U8GRM、2026年终 两个根
+ * 在会话启动时被摘除，它们各有 19/5 个线点）。这正是「新记忆落在别的目录、判定却还认老目录」。
+ */
+const hasMemory = async (fs: FsPort, root: string): Promise<{ ok: boolean; freshAtMs: number; code?: string }> => {
+  let found = false;
+  let freshAtMs = 0;
+  let code = "NOT_FOUND";
+  for (const dir of [ATOMS_DIR, LINES_DIR]) {
+    const st = await fs.stat(`${norm(root)}/${dir}`);
+    if (st.ok) {
+      found = true;
+      freshAtMs = Math.max(freshAtMs, Number(st.value.mtimeMs) || 0);
+    } else if (st.error.code !== "NOT_FOUND") {
+      code = st.error.code;
+    }
+  }
+  return found ? { ok: true, freshAtMs } : { ok: false, freshAtMs: 0, code };
 };
 
 /**
  * 组装「本次可以读哪些别的根」：显式根在前（人钉的优先），自注册/DSH 扫描的在后，按新鲜度降序取前 N。
- * 排除：自己、配置的 exclude 前缀、`.shadow/atoms` 不存在、超过 `staleDays` 没写过。
+ * 排除：自己、配置的 exclude 前缀、`.shadow/atoms` 与 `.shadow/lines` 都不存在、超过 `staleDays` 没写过。
  */
 export const discoverRoots = async (
   deps: ReadDeps,
@@ -139,7 +156,7 @@ export const discoverRoots = async (
     const root = norm(r.root);
     if (!root || seen.has(root) || root === self) continue;
     seen.add(root);
-    const at = await hasAtoms(deps.fs, root);
+    const at = await hasMemory(deps.fs, root);
     if (!at.ok) {
       // 显式根不可用也要进列表：cross 阶段会点名「根不可用」，而不是悄悄消失。
       out.push({ root, label: r.label, source: "explicit", freshAtMs: 0 });
@@ -168,7 +185,7 @@ export const discoverRoots = async (
     for (const w of listed) {
       const root = norm(w.path);
       if (!root || root === self || seen.has(root)) continue;
-      const at = await hasAtoms(deps.fs, root);
+      const at = await hasMemory(deps.fs, root);
       if (!at.ok) continue;
       seen.add(root);
       hostKnown += 1;
@@ -197,7 +214,7 @@ export const discoverRoots = async (
       for (const { cwd, at } of scanned.value.cwds) {
         const root = norm(cwd);
         if (!root || root === self || seen.has(root)) continue;
-        const has = await hasAtoms(deps.fs, root);
+        const has = await hasMemory(deps.fs, root);
         if (!has.ok) continue;
         const iso = at > 0 ? new Date(at).toISOString() : new Date().toISOString();
         const derived = await deriveTopics(deps.fs, root);
@@ -233,7 +250,7 @@ export const discoverRoots = async (
       skippedExcluded += 1;
       continue;
     }
-    const at = await hasAtoms(deps.fs, root);
+    const at = await hasMemory(deps.fs, root);
     if (!at.ok) {
       // 根没了 ⇒ 记下来，循环后从账本里摘掉（否则账本只增不减，长期变脏）。
       if (at.code === "NOT_FOUND") missing.push(root);
@@ -261,7 +278,7 @@ export const discoverRoots = async (
   out.push(...merged.slice(0, room));
   if (merged.length > room) notes.push(`自动发现还有 ${merged.length - room} 个根未展开（单次上限 ${cfg.maxRoots}）`);
   if (skippedStale) notes.push(`跳过 ${skippedStale} 个根（>${cfg.staleDays} 天没有写入）`);
-  if (skippedMissing) notes.push(`跳过 ${skippedMissing} 个根（.shadow/atoms 不存在）`);
+  if (skippedMissing) notes.push(`跳过 ${skippedMissing} 个根（.shadow/atoms 与 .shadow/lines 都不存在）`);
   if (skippedExcluded) notes.push(`跳过 ${skippedExcluded} 个根（discovery.exclude）`);
 
   return { roots: out, notes, registry: state };

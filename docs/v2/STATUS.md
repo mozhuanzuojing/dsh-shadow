@@ -123,11 +123,23 @@
   + **首选**宿主 `ctx.workspaceRegistry.list()`（契约级；给出 ≥1 个可用根就不再扫私有存储）
   + **兜底** DSH 会话记录扫描（`session_projcache/*.json` 的 `record.identity.cwd`，1 天一次）+ 读时按新鲜度发现
   （`maxRoots=5` / `staleDays=30` / `exclude`）。
-- 边界：只读、每根最近 400 点（UNC 200）、每根 1 条、1600 字符、命中带 `label::atomRel` 句柄；根不可用点名 + `cross` Signal；
+- 边界：只读、每根最近 400 个 atom + 最近 16 个线文件（UNC 200 atom）、每根 1 条、1600 字符、命中带 `label::atomRel` 句柄；根不可用点名 + `cross` Signal；
   **不并入自动召回卡片**；账本写入**只做进程内串行化**（跨进程 best-effort，无文件锁）；OS 临时目录不登记、死根读时摘除。
 - 实测（本机零配置）：发现 255 ms（8 个工作区补登，命中缓存后 6 ms）；`read_shadow("jira 怎么访问")` 328 ms 命中
   `local-workbench` 与 `深深地凝望` 两个根（后者的点记着「唯一可程序控制的 Chrome = 9222 + `.chrome-jira-debug`」）。
 - 测试：`test/unit/cross-recall.test.ts` · `test/unit/discovery.test.ts`。
+
+### 跨工作区读面修正（2026-12-12 · `adr/0039` §8）
+- 故障（实测）：跨根问 u8-20260630 的「10.164.46.249 9001 白屏」，答案在 `.shadow/lines/2026-12-11--202101--…md#23`
+  （三个词全中），却零召回；单独搜 IP 时**所有根**零命中。
+- 根因（两条判据，各自都能挡）：`cross.ts` 只在「atoms 整体零命中」**且**「atoms < 200」时才读线——
+  ① 被一条只中「白屏」的旧 atom（0.5 分）挡住；② 该根 356 个 atom > 200，线永远不读。
+  同类的第二个洞：`discover.ts` 的 `hasAtoms` 只看 `.shadow/atoms` ⇒ **只写线的根**（U8GRM/2026年终）被判死根并**从账本摘除**。
+- 修法：跨根读面 = 本工作区读面（`atoms ∪ lines`）；线只读**最近 16 个线文件**（`LINES_TAIL_FILES`），atoms 窗口不裁
+  （并线不挤掉老 atom）；发现判据改 `hasMemory`（atoms 或 lines）。
+- 实测（同一台机）：query「10.164.46.249 9001 白屏」→ u8 命中 `#23`（8 分·三词全中）+ server-console `#28`（9 分）；
+  只搜 IP → 2 条命中；代价：线尾读取 +19–25 ms/根（本机）、+87 ms 首读（WSL/9P），命中缓存后 3–6 ms。
+- 测试：新增 `cross-recall.test.ts`「atoms 多 + 泛词命中时线点仍胜出」、`discovery.test.ts`「只写线的根不被摘除」（两条都做过反向验证）。
 
 ### 项目事实（facts，2026-10-30 · `adr/0015`）
 - 从用户原话抽「X 是/=/：<路径>」→ **派生事实**（不写 atoms、可重建）；`read_shadow()` 索引末尾列出，`read_shadow(topic,{facts:true})` 精确查并逐条经 Evidence Gate 核验（`✓ verified / ✗ not_found / ? unavailable`）。

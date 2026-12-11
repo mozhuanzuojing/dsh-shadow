@@ -80,9 +80,24 @@ const run = async (): Promise<void> => {
   ]);
   const d2 = await discoverRoots(deps(fs2, { exclude: ["/ws/excluded"] }), normalizeConfig({ discovery: { registryHome: HOME, exclude: ["/ws/excluded"] } }).discovery);
   const roots2 = d2.roots.map((r) => r.root);
-  assert.deepEqual(roots2, ["/ws/fresh"], "只应自动发现新鲜、未被排除、有原子的别人的根");
+  assert.deepEqual(roots2, ["/ws/fresh"], "只应自动发现新鲜、未被排除、有记忆（atoms 或 lines）的别人的根");
   assert.ok(d2.notes.some((n) => n.includes("30 天")), "太旧的根要说明是被新鲜度过滤的");
   assert.ok(d2.notes.some((n) => n.includes("exclude")), "被排除的根要说明原因");
+
+  // 2b) v3 只写线的根（没有 `.shadow/atoms`）也算「有记忆」：必须参与发现，且不得被当成死根摘除。
+  //     2026-12-12 实测：U8GRM / 2026年终 两个根（各 19 / 5 个线点）在会话启动时因「.shadow/atoms 不存在」被删账本。
+  const fsLineOnly = new MemoryFs({
+    ...seed([entry("/ws/lines-only", "2026-12-09T00:00:00.000Z")], { lastScanAt: "2026-12-09T00:00:00.000Z" }),
+    "/ws/lines-only/.shadow/lines/2026-12-08--090000--session-x--lines-only.md": "# 线 x\n\n- [点#1 09:00:00 turn] 只写线的根 {{rel=.shadow/lines/x.md#1}} {{b64=e30=}}\n",
+  });
+  const dLineOnly = await discoverRoots(deps(fsLineOnly), normalizeConfig({ discovery: { registryHome: HOME } }).discovery);
+  assert.deepEqual(dLineOnly.roots.map((r) => r.root), ["/ws/lines-only"], "只有 lines 的根也要参与（v3 新记忆只落线）");
+  assert.ok(!dLineOnly.notes.some((n) => n.includes("摘除")), "只写线的根不是死根，不得摘除");
+  const regLineOnly = await readRegistry({ fs: fsLineOnly, home: HOME });
+  assert.ok(
+    regLineOnly.ok && regLineOnly.value.entries.some((e) => e.root === "/ws/lines-only"),
+    "只写线的根必须留在账本里（否则它的记忆永远不可召回）",
+  );
 
   // 3) 上限：maxRoots 生效且披露
   const fs3 = new MemoryFs({

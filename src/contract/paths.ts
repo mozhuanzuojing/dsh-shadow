@@ -7,6 +7,8 @@
 
 export const SHADOW_DIR = ".shadow";
 export const ATOMS_DIR = `${SHADOW_DIR}/atoms`;
+/** v3 的写入面：线容器（点按 session+entry 归并，点内嵌完整 atom 正文）。新记忆只落这里。 */
+export const LINES_DIR = `${SHADOW_DIR}/lines`;
 export const INDEXES_DIR = `${SHADOW_DIR}/indexes`;
 export const INDEX_DB = `${INDEXES_DIR}/index.sqlite`;
 export const INDEX_MD = `${INDEXES_DIR}/_index.md`;

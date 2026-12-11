@@ -29,8 +29,22 @@ import type { ReadDeps } from "./types.js";
 /** 每个根只读「最近的 N 个点」：整根读（1629 点）太贵，跨根召回不该让每次提问都付全量成本。 */
 const ROOT_ATOM_CAP = 400;
 const REMOTE_ATOM_CAP = 200;
-/** 只有「本来就没多少 atoms」的根才值得为 lines 付代价（实测见 `loadRootAtoms` 注释）。 */
+/** 只在「根很小」时才 union `.shadow/lines`：实测 362ms vs 1194ms（lines 文件多且大）。 */
 const LINES_FALLBACK_MAX_ATOMS = 200;
+/**
+ * 每根只读**最近 N 个线文件**（`.shadow/lines/` 的文件名 = 日期+时间，按名倒序即新到旧）。
+ *
+ * 为什么是「最近 N 个文件」而不是「atoms 少于 N 才读线」（旧口径，已废）：v3 起**新记忆只落 lines**，
+ * atoms 只是历史账本。旧口径有两条判据，各自都能把正确答案挡在候选池外：
+ *   ① 只有 atoms **整体零命中**才读线 —— 于是一条只命中泛词的 atom（如「白屏」）就把更准的线点挤掉；
+ *   ② 只有 atoms < 200 的根才读线 —— 有历史的根（u8 356 / lb 1629）永远看不到最近对话。
+ * 2026-12-12 实测：u8-20260630 上问「10.164.46.249 9001 白屏」，atoms 命中 7 条 0.5 分（只中「白屏」），
+ * 而线里 #24 点同时命中三个词（8.4 分）——它从未进入打分。两条判据叠加 ⇒ 「搜不到」与查询词无关。
+ *
+ * 代价：整根并线在 WSL/9P 根上 ≈ 600 ms/次（5 个根 362→1194 ms，见 ADR-0039）；
+ * 只读最近 16 个线文件实测 2–9 ms（u8 11 个文件全读 3 ms）。
+ */
+const LINES_TAIL_FILES = 16;
 const ROOT_CACHE_TTL_MS = 60_000;
 const ROOT_CACHE_MAX = 32;
 const rootCache = new Map<string, { at: number; atoms: ParsedAtom[] }>();
@@ -105,16 +119,18 @@ const todayOf = (deps: ReadDeps): string => {
 };
 
 /**
- * 读一个根的「最近 N 个点」，进程内缓存 60s（同一轮里多次读同一个根不重复扫盘）。
- * 只要最新的一批：`listAtomFiles` 已按文件名（=日期+时间）升序 ⇒ 取尾部。
+ * 读一个根：`atoms`（最近 cap 个）**并** `lines`（最近 `LINES_TAIL_FILES` 个线文件），60s 进程内缓存。
+ *
+ * 读面口径与本工作区一致（`src/index.ts` 的 `loadAtoms` 也是 atoms ∪ lines，ADR-0026 Phase D）：
+ * atoms 与线点进**同一个候选池**打分，谁分高谁上——不设「atoms 零命中才看线」的兜底分支。
+ * 为什么不再裁到 cap：atoms 窗口保持原样（不因并线把老 atom 挤出可召回面），线只**额外**补最近这段。
  */
 const loadRootAtoms = async (
   deps: ReadDeps,
   root: string,
   cap: number,
-  withLines: boolean,
 ): Promise<{ ok: true; atoms: ParsedAtom[] } | { ok: false; code: string }> => {
-  const key = `${root}\u0000${cap}\u0000${withLines ? "L" : "A"}`;
+  const key = `${root}\u0000${cap}\u0000L${LINES_TAIL_FILES}`;
   const hit = rootCache.get(key);
   const now = Date.now(); // wall-clock-ok: 进程内 60s 读缓存 TTL，与记忆日期无关
   if (hit && now - hit.at < ROOT_CACHE_TTL_MS) return { ok: true, atoms: hit.atoms };
@@ -126,20 +142,14 @@ const loadRootAtoms = async (
     const atom = await readAtom(deps.fs, root, f.rel);
     if (atom.ok) fromAtoms.push(atom.value);
   }
-  if (!withLines) {
-    cacheSet(key, fromAtoms, now);
-    return { ok: true, atoms: fromAtoms };
-  }  // v3 起新记忆落在 `.shadow/lines/`：只读 atoms 会漏掉最新记忆。**只在 atoms 零命中时才付这份代价**
-  // （实测：5 个根全程并 lines ≈ +600 ms；按需并 only-if-empty 基本不增加）。
+  // 线读不出来不改变 atoms 的可用性（atoms 仍是账本）；但不要静默——错误留给评分后的信号面。
   let fromLines: ParsedAtom[] = [];
   try {
-    fromLines = (await loadAtomsFromLinesCached(deps.fs, root)).atoms;
+    fromLines = (await loadAtomsFromLinesCached(deps.fs, root, { tailFiles: LINES_TAIL_FILES })).atoms;
   } catch {
     fromLines = [];
   }
-  const merged = unionByRel(fromLines, fromAtoms)
-    .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`))
-    .slice(0, cap);
+  const merged = unionByRel(fromLines, fromAtoms);
   cacheSet(key, merged, now);
   return { ok: true, atoms: merged };
 };
@@ -195,32 +205,21 @@ export const crossWorkspaceRecall = async (
       continue;
     }
     const cap = rootAtomCap(r.root);
-    const cached = await loadRootAtoms(deps, r.root, cap, false);
+    const cached = await loadRootAtoms(deps, r.root, cap);
     if (!cached.ok) {
       unavailable.push({ label: r.label, root: r.root, code: cached.code });
       continue;
     }
-    let atoms = cached.atoms;
+    const atoms = cached.atoms;
     let scored: ScoredAtom[] = [];
     let weak = false;
     const meta = new Map<string, AtomMeta>();
-    const scoreNow = (): void => {
-      weak = false;
+    if (atoms.length) {
       scored = tokens.length ? scoreAtoms(atoms, tokens, { config: deps.config, meta, todayStr }) : [];
       if (!scored.length) {
         // 宽松兜底（ADR-0014）：只在严格命中整体为零时用 BM25 2-gram，且必须在输出里标明。
         scored = bm25Fallback(atoms, q, { meta });
         weak = scored.length > 0;
-      }
-    };
-    if (atoms.length) scoreNow();
-    if (!scored.length && atoms.length < LINES_FALLBACK_MAX_ATOMS) {
-      // 热区 atoms 零命中、且这个根**本来就没多少 atoms**（v3 的线记忆工作区）⇒ 才并 lines 再打一次分。
-      // 实测：无条件并 lines 会让 5 个根从 ~360 ms 涨到 ~1200 ms；这个门槛把代价限制在「小根」上。
-      const withLines = await loadRootAtoms(deps, r.root, cap, true);
-      if (withLines.ok && withLines.atoms.length) {
-        atoms = withLines.atoms;
-        scoreNow();
       }
     }
     if (!scored.length) continue;
@@ -291,6 +290,7 @@ export const crossWorkspaceRecall = async (
 
   return { text: lines.join("\n"), roots: roots.length, hits: hits.slice(0, shown), unavailable, droppedRoots };
 };
+
 
 
 

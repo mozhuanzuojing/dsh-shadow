@@ -100,15 +100,35 @@ export const materializeLines = async (
   return { written, lines: built.length, errors };
 };
 
+/** 线读取的范围控制：`tailFiles` = 只读最近 N 个线文件（0/未传 = 全读）。 */
+export interface LineReadOpts {
+  /**
+   * 只读最近 N 个线文件（文件名 = `日期--时间--session…`，按名倒序即新到旧）。
+   * 用途：跨工作区召回这种「按次计预算」的读面——整根并线在 WSL/9P 根上 ≈ 600 ms/次，
+   * 只读最近 16 个文件实测 2–9 ms（ADR-0039 补记）。
+   */
+  tailFiles?: number;
+}
+
+/** 按文件名（时间序）取最近 N 个；`0/未传` 原样返回。 */
+const tailOf = <T extends { name: string }>(files: T[], tailFiles?: number): T[] => {
+  const n = Math.max(0, Math.floor(Number(tailFiles) || 0));
+  if (!n) return files;
+  return files.slice().sort((a, b) => a.name.localeCompare(b.name)).slice(-n);
+};
+
 /** 回读：线文件 → 点（降维用）。读 hot `.shadow/lines` + 冷 `.shadow/archive/lines`（归档冷但仍可读）。 */
-export const loadLines = async (fs: FsPort, ws: string): Promise<{ rel: string; points: LinePoint[]; malformed: number }[]> => {
+export const loadLines = async (
+  fs: FsPort,
+  ws: string,
+  opts: LineReadOpts = {},
+): Promise<{ rel: string; points: LinePoint[]; malformed: number }[]> => {
   const base = String(ws).replace(/\\/g, "/").replace(/\/+$/, "");
   const out: { rel: string; points: LinePoint[]; malformed: number }[] = [];
   for (const sub of [".shadow/lines", ".shadow/archive/lines"]) {
     const ls = await fs.listDir(`${base}/${sub}`);
     if (!ls.ok) continue;
-    for (const f of ls.value) {
-      if (!f.name.endsWith(".md")) continue;
+    for (const f of tailOf(ls.value.filter((x) => x.name.endsWith(".md")), opts.tailFiles)) {
       const r = await fs.readText(`${base}/${sub}/${f.name}`);
       if (r.ok) {
         const pts = parseLine(r.value).points;
@@ -124,8 +144,9 @@ export const loadLines = async (fs: FsPort, ws: string): Promise<{ rel: string; 
 export const loadAtomsFromLines = async (
   fs: FsPort,
   ws: string,
+  opts: LineReadOpts = {},
 ): Promise<{ atoms: ParsedAtom[]; lines: number; errors: string[] }> => {
-  const lines = await loadLines(fs, ws);
+  const lines = await loadLines(fs, ws, opts);
   const atoms: ParsedAtom[] = [];
   const errors: string[] = [];
   for (const L of lines) {
@@ -259,14 +280,17 @@ export const archiveColdLines = async (
 // 线解析内存缓存：按「文件集 size 签名」复用——避免每次读都全量读+base64解码+parseAtom。
 const lineAtomsCache = new Map<string, { sig: string; res: { atoms: ParsedAtom[]; lines: number; errors: string[] } }>();
 
-export const lineSignature = async (fs: FsPort, ws: string): Promise<string> => {
+/**
+ * 读面的签名：只覆盖**这次真的要读的那批文件**（`tailFiles` 时就是最近 N 个）。
+ * 全量扫描会为「本次根本不读的老文件」付 stat 代价（WSL/9P 上 143 个文件 ≈ 148 ms）。
+ */
+export const lineSignature = async (fs: FsPort, ws: string, opts: LineReadOpts = {}): Promise<string> => {
   const base = String(ws).replace(/\\/g, "/").replace(/\/+$/, "");
   const parts: string[] = [];
   for (const sub of [".shadow/lines", ".shadow/archive/lines"]) {
     const ls = await fs.listDir(`${base}/${sub}`);
     if (!ls.ok) continue;
-    for (const f of ls.value) {
-      if (!f.name.endsWith(".md")) continue;
+    for (const f of tailOf(ls.value.filter((x) => x.name.endsWith(".md")), opts.tailFiles)) {
       const st = await fs.stat(`${base}/${sub}/${f.name}`);
       // 用 version(size:mtime) 签名；stat 不可用则给唯一随机 → 强制缓存 miss 重解析（宁可慢，绝不"新点看不到"）。
       const ver = st.ok ? st.value.version ?? `${st.value.size}:${st.value.mtimeMs}` : `?${Date.now()}-${Math.random()}`;
@@ -276,15 +300,17 @@ export const lineSignature = async (fs: FsPort, ws: string): Promise<string> => 
   return parts.sort().join(";");
 };
 
-/** loadAtomsFromLines 的缓存版：签名（文件集大小）不变则复用上轮解析结果；变了才重解析。 */
+/** loadAtomsFromLines 的缓存版：读面签名不变则复用上轮解析结果；变了才重解析。 */
 export const loadAtomsFromLinesCached = async (
   fs: FsPort,
   ws: string,
+  opts: LineReadOpts = {},
 ): Promise<{ atoms: ParsedAtom[]; lines: number; errors: string[] }> => {
-  const sig = await lineSignature(fs, ws);
-  const c = lineAtomsCache.get(ws);
+  const key = `${ws}\u0000${Math.max(0, Math.floor(Number(opts.tailFiles) || 0))}`;
+  const sig = await lineSignature(fs, ws, opts);
+  const c = lineAtomsCache.get(key);
   if (c && c.sig === sig) return c.res;
-  const res = await loadAtomsFromLines(fs, ws);
-  lineAtomsCache.set(ws, { sig, res });
+  const res = await loadAtomsFromLines(fs, ws, opts);
+  lineAtomsCache.set(key, { sig, res });
   return res;
 };

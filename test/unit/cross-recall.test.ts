@@ -3,6 +3,8 @@ import { crossWorkspaceRecall, clearCrossCache } from "../../dist/engine/read/cr
 import { normalizeConfig } from "../../dist/contract/config.js";
 import { SignalStore } from "../../dist/engine/signals.js";
 import { MemoryFs } from "../../dist/store/fs.js";
+import { parseAtom } from "../../dist/domain/parse.js";
+import { buildLineFiles } from "../../dist/engine/lines.js";
 import type { ReadDeps } from "../../dist/engine/read/types.js";
 
 // ADR-0039/0040：跨工作区只读召回 —— 显式根 + 自动发现；命中必须点名来源根 + 回落句柄；
@@ -117,7 +119,41 @@ const run = async (): Promise<void> => {
   const off = await crossWorkspaceRecall(offDeps, q);
   assert.equal(off.text, "", "auto:false 时不应召回账本里的根");
 
-  console.log("✔ cross-recall：默认态空串 · 显式命中带句柄 · 零命中不注入 · 根不可用点名 · 坏配置不静默 · 自动发现/可关闭");
+  // 8) v3 线记忆（2026-12-12 回归）：根里 atoms 很多、且 atoms 有「泛词命中」时，答案只在 lines 也必须召回。
+  //    旧口径有两条闸门，各自都能把它挡在候选池外：
+  //    ① 只有 atoms **整体零命中**才读线 —— 一条只命中「白屏」的旧 atom 就把更准的线点挤掉了；
+  //    ② 只有 atoms < 200 的根才读线 —— 有历史的根（实测 u8 356 / lb 1629）永远看不到最近的对话。
+  clearCrossCache();
+  const bigSeed: Record<string, string> = {};
+  for (let i = 0; i < 210; i++) {
+    const day = String(1 + (i % 28)).padStart(2, "0");
+    const hh = String(i % 24).padStart(2, "0");
+    bigSeed[`/other/big/.shadow/atoms/2026-11-${day}--${hh}0000-big--${String(i).padStart(6, "0")}.md`] = atom(
+      "旧会话",
+      "老会话提过白屏，但没记端口也没记 IP",
+    );
+  }
+  const lineAtom = parseAtom(
+    atom("抓包复现", "过滤 tcp port 9001 and host 10.164.46.249，复现一次白屏"),
+    ".shadow/lines/2026-12-11--202101--session-x--big.md#1",
+    "2026-12-11--202101-big.md",
+  );
+  const built = buildLineFiles([lineAtom], 60)[0]!;
+  bigSeed[`/other/big/${built.rel}`] = built.text;
+  const bigDeps = deps(
+    normalizeConfig({ memoryRoots: [{ root: "/other/big", label: "big" }], discovery: { registryHome: "/nohome" } }),
+    new MemoryFs(bigSeed),
+  );
+  const got = await crossWorkspaceRecall(bigDeps, "10.164.46.249 9001 白屏");
+  assert.equal(got.hits.length, 1, "每根仍只取 1 条");
+  assert.ok(
+    got.hits[0]!.atom.rel.includes(".shadow/lines/"),
+    `应命中线点，而不是只命中泛词「白屏」的 atom（实际 ${got.hits[0]!.atom.rel}）`,
+  );
+  assert.ok(got.text.includes("10.164.46.249"), "命中行里应看得到那条 IP（snippet 取到含查询词的正文行）");
+  assert.ok(!got.hits[0]!.weak, "三个词全命中 ⇒ 严格命中，不是宽松兜底");
+
+  console.log("✔ cross-recall：默认态空串 · 显式命中带句柄 · 零命中不注入 · 根不可用点名 · 坏配置不静默 · 自动发现/可关闭 · 线记忆（atoms 多时也参与）");
 };
 
 void run();
