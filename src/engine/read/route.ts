@@ -329,7 +329,7 @@ const lensText = async (deps: ReadDeps, req: ReadRequest, atoms: ParsedAtom[]): 
 };
 
 export const runRead = async (deps: ReadDeps, req: ReadRequest): Promise<Outcome<ReadResult>> => {
-  const started = Date.now();
+  const started = Date.now(); // wall-clock-ok: 只用来算耗时（ms），不进任何日期判定
   const modeRes = normalizeMode(req);
   if (!modeRes.ok) return modeRes;
 
@@ -458,7 +458,7 @@ export const runRead = async (deps: ReadDeps, req: ReadRequest): Promise<Outcome
       String(req.topic ?? ""),
       out.returned,
       out.matched,
-      Date.now() - started,
+      Date.now() - started, // wall-clock-ok: 耗时测量
       `${deps.clock.today()}T${deps.clock.stamp()}`,
     );
     if (qr && !qr.ok) {

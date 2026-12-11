@@ -116,7 +116,7 @@ const loadRootAtoms = async (
 ): Promise<{ ok: true; atoms: ParsedAtom[] } | { ok: false; code: string }> => {
   const key = `${root}\u0000${cap}\u0000${withLines ? "L" : "A"}`;
   const hit = rootCache.get(key);
-  const now = Date.now();
+  const now = Date.now(); // wall-clock-ok: 进程内 60s 读缓存 TTL，与记忆日期无关
   if (hit && now - hit.at < ROOT_CACHE_TTL_MS) return { ok: true, atoms: hit.atoms };
   const files = await listAtomFiles(deps.fs, root);
   if (!files.ok) return { ok: false, code: files.error.code };
@@ -291,6 +291,7 @@ export const crossWorkspaceRecall = async (
 
   return { text: lines.join("\n"), roots: roots.length, hits: hits.slice(0, shown), unavailable, droppedRoots };
 };
+
 
 
 

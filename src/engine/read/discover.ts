@@ -81,6 +81,8 @@ export const isEphemeralWorkspace = (root: string, tmp: string = tmpdir()): bool
 export const scanDshSessions = async (
   fs: FsPort,
   home: string,
+  /** 「现在」由调用方的注入时钟提供：会话文件缺 `createdAt` 时的兜底时间戳不能用另一个时钟（会被新鲜度判据当成过期）。 */
+  nowAt: number = Date.now(), // wall-clock-ok: 独立调用（CLI/探针）时的默认值
 ): Promise<Outcome<{ cwds: { cwd: string; at: number }[]; scanned: number; errors: number }>> => {
   const dir = `${norm(home)}/.dsh/storages/session_projcache/sessions`;
   const listed = await fs.listDir(dir);
@@ -88,7 +90,7 @@ export const scanDshSessions = async (
   const cwds = new Map<string, number>();
   let scanned = 0;
   let errors = 0;
-  const nowMs = Date.now();
+  const nowMs = nowAt;
   for (const e of listed.value) {
     if (e.type !== "file" || !e.name.endsWith(".json")) continue;
     scanned += 1;
@@ -186,7 +188,7 @@ export const discoverRoots = async (
   const nowMs = deps.clock.now().getTime();
   const scanDue = hostKnown === 0 && cfg.dshScan !== false && (!reg.ok || !lastScan || nowMs - Date.parse(lastScan) > DAY_MS);
   if (scanDue) {
-    const scanned = await scanDshSessions(deps.fs, cfg.registryHome || defaultHome());
+    const scanned = await scanDshSessions(deps.fs, cfg.registryHome || defaultHome(), nowMs);
     if (!scanned.ok) {
       notes.push(`DSH 会话扫描不可用（${scanned.error.code}）：历史工作区可能漏掉`);
       // 状态只描述「注册表读得读不出来」，不被扫描失败连坐。
@@ -297,6 +299,7 @@ export const registerWorkspace = async (
   }
   return upsertRegistryEntry({ fs, home }, { ...patch, atoms, source: "self" });
 };
+
 
 
 

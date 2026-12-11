@@ -57,6 +57,14 @@
 - CLI：`node tools/injection-stats.ts <ws> [--json] [--days N]`——按注入面汇总 + **单会话「100+ 次注入 / 0 次消费」告警**；
   没有遥测目录时 exit 2 并说清原因（不是「0 次」）。
 - 测试：`test/unit/injection-telemetry.test.ts`（累加/消费清零/无注入不写行/坏行计数/rollup）。
+**时钟权威门（ADR-0042）**——同一天抓到的第二个实例：`discoverRoots` 用注入时钟写 `lastScanAt`、却用 `Date.now()` 做节流比较，
+冻结时钟/宿主时钟偏移时**节流永不生效**（每次读都重扫会话文件）。这类缺陷不报错，只在某个时钟不同的环境里静默改判。
+
+- 修：`scanDshSessions(fs, home, nowAt)` 接收注入时钟；`index.ts` 三处（注入汇总日期、自动召回 `todayStr`、
+  `forgetColdLines` 的 `now`）统一 `systemClock`。
+- 门：新增 `tools/audit-clock.ts` + `npm run audit:clock`，进 `verify`。判据故意窄——同时出现注入时钟标识与
+  `Date.now()` 的文件里，未标 `// wall-clock-ok` 的行一律红（逐条打印 `文件:行 + 代码`）。
+- 现状：扫描 230 文件 · 含时钟 5 个 · 已标记 8 处（TTL/耗时/临时文件名唯一性/展示时间戳）· 0 处未标记。
 ## [3.0.14] — 2026-11-25
 
 **口径与账本补齐版**（不改功能代码）。动机：3.0.13 已上 npm，但随包元数据与文档口径有多处不一致。
@@ -495,5 +503,6 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
+
 
 

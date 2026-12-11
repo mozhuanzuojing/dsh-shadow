@@ -139,7 +139,7 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
   };
   const flushInjections = async (): Promise<void> => {
     for (const sid of injections.sessions()) {
-      const date = dateOf(new Date());
+      const date = systemClock.today();
       const sum = injections.take(sid, date);
       if (!sum || !sum.ws) continue;
       try {
@@ -162,7 +162,7 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
   const CROSS_INDEX_TTL_MS = 5 * 60_000;
   let crossIndex = { at: 0, entries: [] as { root: string; label: string }[] };
   const refreshCrossIndex = async (fsPort: FsPort): Promise<void> => {
-    const started = Date.now();
+    const started = Date.now(); // wall-clock-ok: 进程内 5min 缓存 TTL
     if (started - crossIndex.at < CROSS_INDEX_TTL_MS) return;
     crossIndex = { at: started, entries: crossIndex.entries };
     try {
@@ -193,7 +193,7 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
     try {
       if (!config.discovery.auto) return;
       const key = String(ws).replace(/\\/g, "/").replace(/\/+$/, "");
-      const now = Date.now();
+      const now = Date.now(); // wall-clock-ok: 归档扫描节流（60s） // wall-clock-ok: 自注册节流窗口（10min），不参与日期判定
       if (now - (lastRegisterAt.get(key) ?? 0) < 10 * 60_000) return;
       lastRegisterAt.set(key, now);
       const r = await registerWorkspace(fsPort, config.discovery.registryHome, { root: key });
@@ -231,7 +231,7 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
   let archiveInFlight = false;
   const archiveAfterFlush = (ws: string): void => {
     if (archiveInFlight) return;
-    const now = Date.now();
+    const now = Date.now(); // wall-clock-ok: 归档扫描节流（60s）
     if (now - lastArchiveSweep < 60_000) return;
     lastArchiveSweep = now;
     archiveInFlight = true;
@@ -262,7 +262,10 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
         // 线级自动遗忘（默认关）：forget.auto=true 时按 forget.staleDays 把冷线移出读路径（可回退）。
         if (config.forget.auto) {
           try {
-            const fg = await forgetColdLines(baseFs, ws, config.forget.staleDays, { apply: true });
+            const fg = await forgetColdLines(baseFs, ws, config.forget.staleDays, {
+              apply: true,
+              now: systemClock.now().toISOString(), // 与线里点的时间同一时钟
+            });
             if (fg.moved) signals.note("forget", "AUTO", `自动遗忘 ${fg.moved} 条冷线`, "已移入 .shadow/.trash/lines-forgotten-*；回退见文档。");
           } catch (e) {
             signals.note("forget", "THROW", e instanceof Error ? e.message : String(e), "自动遗忘异常；线未移动。");
@@ -506,7 +509,7 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
             debugLog(sess?.header?.cwd, `text() skipped session=${String(sid)} cards=${cards?.length ?? 0} hasQuery=false`);
             return "";
           }
-          const hint = cards && cards.length ? buildAutoRecallHint(cards, q, dateOf(new Date()), config.autoRecall.limit) : "";
+          const hint = cards && cards.length ? buildAutoRecallHint(cards, q, systemClock.today(), config.autoRecall.limit) : "";
           debugLog(sess?.header?.cwd, `text() session=${String(sid)} cards=${cards?.length ?? 0} hintChars=${hint.length}`);
           return hint;
         } catch {
@@ -534,6 +537,10 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
     void flushInjections().finally(() => capture.flushAll()).finally(() => capture.cleanup());
   };
 }
+
+
+
+
 
 
 
