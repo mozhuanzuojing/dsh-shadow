@@ -459,10 +459,22 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
         "本次不打开/不写 SQLite（避免同步阻塞导致宿主卡死）；从 atoms 直接读取，排名仍可用，hits/query-log/生命周期不生效。",
       );
     } else {
+      // 首次读记忆时**同步打开** SQLite（DatabaseSync）：大库会阻塞事件循环，表现为「第一次点/第一次查记忆」顿挫。
+      // 2026-12-12 实测 local-workbench 的 index.sqlite 已 11.6MB；这里记耗时，慢就喊一声。
+      const t0 = performance.now();
       const opened = await indexCache.get(fsPort, resolved.ws);
+      const openMs = performance.now() - t0; // wall-clock-ok: 只量耗时，不参与判定
       if (opened.ok) {
         index = opened.value;
         signals.clear("index");
+        if (openMs > 800) {
+          signals.note(
+            "index",
+            "SLOW_OPEN",
+            `派生索引打开耗时 ${Math.round(openMs)}ms（${resolved.ws}）`,
+            "首次读记忆会顿一下；库越大越明显（可重建）。",
+          );
+        }
       } else {
         signals.note("index", opened.error.code, opened.error.message, "派生索引不可用：本次仍可从 atoms 读取，但 hits/query-log/生命周期不生效。");
       }

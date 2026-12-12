@@ -17,6 +17,7 @@ import type { NormalizedConfig } from "../../contract/config.js";
 import { classifyUser, extractMessage, extractReason, goalText, isExplicitRemember } from "../../domain/collect.js";
 import { component, sanitizeText, under } from "../../domain/text.js";
 import { writeAtom } from "../../store/atoms.js";
+import { noteOrphanTmp } from "../../store/fs.js";
 import type { FsPort } from "../../store/fs.js";
 import type { SignalStore } from "../signals.js";
 import { buildAtomText, primaryEntry, projectName, type Trace } from "./atom-text.js";

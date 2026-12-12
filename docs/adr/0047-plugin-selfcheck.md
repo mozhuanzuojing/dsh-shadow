@@ -86,3 +86,11 @@
    已删除该规则；改用「本进程有成功落盘、但目录里一条线都没有」——这才是真的异常。
 3. 结论：`lines.newestMdAt` 只是**参考**（线起点），不是「最后写入时间」；「有没有在工作」以 `flush` 计数与 `tmp` 数为准。
    真机复跑：`selfcheck ok · md=635 · tmp=0 · newestMdAt=19:44:33（本地）`。
+## 补记二（2026-12-12 晚，压测后）
+
+- 体检单新增 `orphans`：本进程**临时文件回收失败**次数（`store/fs.ts` 的 `orphanTmpWrites`）。>0 记 **warn**——
+  真机仍偶发 `.tmp` 残留（local-workbench 2 个、server-console 3 个，目标 `.md` 都存在），这条用于区分
+  「rename 失败」与「unlink 没生效」。
+- `sweepLineTmp` 的清扫阈值 `1h → 10min`：残骸是「刚写失败」的指纹，不该在目录里躺一小时。
+- 索引侧另加：首次读记忆同步打开 SQLite 时记耗时，>800ms 发 `signals.note("index","SLOW_OPEN")`
+  （local-workbench 的 `index.sqlite` 已 11.6MB，是「第一次查记忆顿一下」的首要嫌疑）。

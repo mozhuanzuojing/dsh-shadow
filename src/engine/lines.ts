@@ -332,7 +332,8 @@ export const sweepLineTmp = async (
   const dir = `${base}/.shadow/lines`;
   const ls = await fs.listDir(dir);
   if (!ls.ok) return { removed: 0, kept: 0, errors: 0, total: 0 };
-  const maxAge = Math.max(60_000, Number(opts.maxAgeMs ?? 3_600_000));
+  // 阈值从 1h 收到 10min：残骸本来就是「刚写失败」的证据，留太久只会让目录膨胀。
+  const maxAge = Math.max(60_000, Number(opts.maxAgeMs ?? 600_000));
   const nowMs = Number(opts.nowMs ?? Date.now()); // wall-clock-ok: 文件 mtime 是墙钟，比较必须同源
   let removed = 0;
   let kept = 0;

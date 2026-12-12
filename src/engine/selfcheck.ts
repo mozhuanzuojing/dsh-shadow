@@ -16,7 +16,7 @@
 import type { Outcome } from "../contract/outcome.js";
 import { err, ok } from "../contract/outcome.js";
 import type { FsPort } from "../store/fs.js";
-import { writeTextAtomic } from "../store/fs.js";
+import { orphanTmpWritesCount, writeTextAtomic } from "../store/fs.js";
 
 export interface SelfCheckInput {
   fs: FsPort;
@@ -36,6 +36,8 @@ export interface SelfCheckReport {
   /** newestMdAt 是**线起点**时间（来自文件名），不是最后一次追加；只作参考。 */
   lines: { md: number; tmp: number; newestMdAt: string | null; newestMdAgeMin: number | null };
   atoms: number;
+  /** 本进程临时文件回收失败次数（>0 说明宿主 unlink 有问题，残骸会积累）。 */
+  orphans: number;
   flush: { ok: number; fail: number; lastError?: string } | null;
   reasons: string[];
   actions: string[];
@@ -106,6 +108,12 @@ export const buildSelfCheck = async (input: SelfCheckInput): Promise<Outcome<Sel
     actions.push("确认宿主 fs 契约；删除类功能按「保留」降级，不要假装已清理");
   }
 
+  const orphans = orphanTmpWritesCount();
+  if (orphans > 0) {
+    reasons.push(`临时文件回收失败 ${orphans} 次（宿主 unlink/deleteFile 未生效？残骸会积累）`);
+    bump("warn");
+    actions.push("查 HostFs.unlink 与宿主 deleteFile 契约；必要时改用「移到 .trash」代替删除");
+  }
   if (tmp > 0) {
     reasons.push(`lines 目录有 ${tmp} 个 .tmp-* 残骸（写失败未收尸的指纹）`);
     bump("fail");
@@ -138,6 +146,7 @@ export const buildSelfCheck = async (input: SelfCheckInput): Promise<Outcome<Sel
     capabilities: { atomicRename: input.fs.atomicRename !== false, canUnlink: input.fs.canUnlink !== false },
     lines: { md: md.length, tmp, newestMdAt: newestMd == null ? null : new Date(newestMd).toISOString(), newestMdAgeMin },
     atoms,
+    orphans,
     flush: input.flush ?? null,
     reasons,
     actions,

@@ -18,6 +18,10 @@
 - `turn-stopping` 的 flush 失败改为 `signals.note` + debug（此前被丢弃，事故静默 11 小时）。
 - 写文件收成 `store/fs.ts` 的 `writeTextAtomic`；新增静态门 `npm run audit:fs`（`.rename(` 必须消费 `atomicRename`/标 `fs-rename-ok`；`.unlink(` 必须判断 `canUnlink`/标 `fs-unlink-ok`）。
 
+**可观测性补强（2026-12-12 晚，压测后）**
+- 索引打开计时：首次读记忆时同步打开 SQLite，>800ms 发 `signals.note("index","SLOW_OPEN")`（local-workbench 的 index.sqlite 已 11.6MB）。
+- 临时文件回收失败计数：`store/fs.ts` 记 `orphanTmpWrites`，自检上报 `orphans`，>0 记 warn —— 用于判断宿主 `unlink/deleteFile` 是否真的生效。
+- `sweepLineTmp` 阈值 1h → **10min**：残骸是「刚写失败」的证据，留太久只会让目录膨胀。
 **插件自检（ADR-0047）**
 - 每工作区 10 分钟把能力位、`.shadow/lines` 的 md/tmp 计数、最新线时间、本进程 flush 成败打成 `.shadow/indexes/selfcheck.json`（verdict + reasons + actions）。
 - 判定：`tmp>0` 或「本进程 0 成功 / N 失败」⇒ fail；无 unlink / 目录 >2000 条目 / 写过却无线 ⇒ warn。落盘为主载体（重启后仍可查）。

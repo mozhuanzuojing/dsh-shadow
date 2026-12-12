@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { MemoryFs } from "../../dist/store/fs.js";
 import { buildSelfCheck, renderSelfCheckLine } from "../../dist/engine/selfcheck.js";
+import { noteOrphanTmp, resetOrphanTmpWrites } from "../../dist/store/fs.js";
 
 // ADR-0047：自检把「记忆有没有在工作」变成可读数据，事故判据必须是**机器可判**的：
 // 残骸在涨 / 落盘全失败 / 目录臃肿 / 宿主能力位不支持 —— 任一命中就不能是 ok。
@@ -98,7 +99,20 @@ const run = async (): Promise<void> => {
     assert.ok(r.value.reasons.some((x) => x.includes("没有任何线文件")));
   }
 
-  console.log("✔ selfcheck：健康 / 残骸⇒fail / 落盘全失败⇒fail / 无 unlink⇒warn / 目录臃肿⇒warn / 落盘自检单 / 空 ws 报错 / 写过却无线⇒warn");
+  // 9) 临时文件回收失败计数 >0 ⇒ warn（宿主 unlink/deleteFile 未生效的指纹）
+  {
+    const fs = await mk({ "a.md": "# 线\n" });
+    resetOrphanTmpWrites();
+    noteOrphanTmp();
+    const r = await buildSelfCheck({ fs, ws, now });
+    assert.ok(r.ok);
+    assert.equal(r.value.orphans, 1);
+    assert.equal(r.value.verdict, "warn");
+    assert.ok(r.value.reasons.some((x) => x.includes("回收失败")));
+    resetOrphanTmpWrites();
+  }
+
+  console.log("✔ selfcheck：健康 / 残骸⇒fail / 落盘全失败⇒fail / 无 unlink⇒warn / 目录臃肿⇒warn / 落盘自检单 / 空 ws 报错 / 写过却无线⇒warn / 回收失败⇒warn");
 };
 
 void run();

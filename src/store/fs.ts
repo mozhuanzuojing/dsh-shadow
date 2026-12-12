@@ -264,6 +264,17 @@ export class MemoryFs implements FsPort {
  * 于是「tmp + rename」在无 rename 的宿主上必然失败并留下残骸（一天 46,210 个）。凡是写文件的地方都走这里，
  * `tools/audit-fs-contract.ts` 会把绕开它的 `.rename(` 标红。
  */
+/** 进程内统计：临时文件回收失败次数（宿主 unlink/deleteFile 不可用或报错）。供自检上报。 */
+let orphanTmpWrites = 0;
+export const orphanTmpWritesCount = (): number => orphanTmpWrites;
+export const resetOrphanTmpWrites = (): void => {
+  orphanTmpWrites = 0;
+};
+/** 调用方自己回收失败时记一笔（capture 的写线路径）。 */
+export const noteOrphanTmp = (): void => {
+  orphanTmpWrites += 1;
+};
+
 export const writeTextAtomic = async (fs: FsPort, dest: string, text: string): Promise<Outcome<void>> => {
   if (fs.atomicRename === false) {
     const w = await fs.writeText(dest, text);
@@ -280,6 +291,7 @@ export const writeTextAtomic = async (fs: FsPort, dest: string, text: string): P
     // rename 失败不等于「不能写」：回收临时文件后**回退直写 + 回读校验**，
     // 宁可少一次原子性，也不要丢内容（2026-12-12 实测宿主 moveFile 偶发失败但仍可写）。
     await fs.unlink(tmp);
+    if (await fs.exists(tmp)) noteOrphanTmp();
     const w = await fs.writeText(dest, text);
     if (!w.ok) return mv;
     const back = await fs.readText(dest);
