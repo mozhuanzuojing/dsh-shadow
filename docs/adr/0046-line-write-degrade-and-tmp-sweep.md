@@ -86,3 +86,12 @@ turn-stopping 丢弃 flush 的错误 → 连续 11 小时无人知道
 - **未核**：0.3.x 下 `moveFile` 与 `deleteFile` 的权限策略（是否允许插件在 `.shadow/` 内移动/删除）。
 - **未做**：把「凡使用 `fs.rename` 必须检查 `fs.atomicRename`」做成静态门（本轮靠调用点自觉 + 测试；值得补一条 audit）。
 - **不做**：把线文件改成单文件追加（那会改变读路径与遗忘语义，属另一条设计）。
+
+## 补记（2026-12-12，同一轮追加）
+
+- 把「写一份文件」收成唯一入口 `store/fs.ts` 的 `writeTextAtomic(fs, dest, text)`：`atomicRename=false` 直写 + 回读校验，
+  否则 tmp → rename（失败即删 tmp）。已迁移 `capture.writeLine`、`global-memory` 三处、`archive` manifest。
+- 新增静态门 `npm run audit:fs`（进 `verify`）：除 `store/fs.ts` / `store/host-fs.ts` 两个实现层文件外，任何 `.rename(`
+  调用点必须满足其一——文件里出现 `atomicRename`/`writeTextAtomic`，或该行标 `// fs-rename-ok: <纯搬运，无临时文件>`。
+  当前读数：扫描 234 文件 · 走统一入口 5 处 · 显式搬运 2 处 · 0 处未交代。
+- 这就是「能力位必须有消费方」的可执行形态：下次再有人绕开 `writeTextAtomic` 直接 tmp+rename，`verify` 会红。

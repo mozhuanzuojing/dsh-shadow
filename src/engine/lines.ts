@@ -232,7 +232,7 @@ export const forgetColdLines = async (
     const mk = await fs.mkdirp(trash);
     if (mk.ok) {
       for (const name of candidates) {
-        const r = await fs.rename(`${base}/.shadow/lines/${name}`, `${trash}/${name}`);
+        const r = await fs.rename(`${base}/.shadow/lines/${name}`, `${trash}/${name}`); // fs-rename-ok: 纯搬运（移入 .trash），不产生临时文件
         if (r.ok) moved += 1;
       }
     }
@@ -254,7 +254,7 @@ export const archiveColdLines = async (
     const mk = await fs.mkdirp(arch);
     if (mk.ok) {
       for (const name of candidates) {
-        const r = await fs.rename(`${base}/.shadow/lines/${name}`, `${arch}/${name}`);
+        const r = await fs.rename(`${base}/.shadow/lines/${name}`, `${arch}/${name}`); // fs-rename-ok: 纯搬运（移入归档），不产生临时文件
         if (!r.ok) continue;
         moved += 1;
         // 归档后把点句柄从 `.shadow/lines/` 重写为 `.shadow/archive/lines/`，防死链（C2）。

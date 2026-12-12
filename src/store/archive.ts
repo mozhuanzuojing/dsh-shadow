@@ -22,7 +22,7 @@ import {
 } from "../contract/paths.js";
 import { err, ok, type Outcome } from "../contract/outcome.js";
 import type { ParsedAtom } from "../contract/types.js";
-import type { FsPort } from "./fs.js";
+import { writeTextAtomic, type FsPort } from "./fs.js";
 import { loadAtoms, type LoadAtomsResult } from "./atoms.js";
 
 export interface ArchiveDayRecord {
@@ -512,13 +512,8 @@ export const archiveDays = async (
           return result;
         }
       } else {
-        const tmp = `${manifestAbs}.tmp`;
-        const w = await fs.writeText(tmp, text);
-        if (!w.ok) {
-          result.errors.push(`manifest 临时写入失败（${w.error.message}）；为保证可恢复，本次不删除热文件`);
-          return result;
-        }
-        const r = await fs.rename(tmp, manifestAbs);
+        // 走 writeTextAtomic：无原子 rename 的宿主直接写+回读校验（ADR-0046），避免留 manifest.tmp 残骸。
+        const r = await writeTextAtomic(fs, manifestAbs, text);
         if (!r.ok) {
           result.errors.push(`manifest 原子替换失败（${r.error.message}）；为保证可恢复，本次不删除热文件`);
           return result;

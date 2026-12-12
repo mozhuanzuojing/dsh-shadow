@@ -253,3 +253,32 @@ export class MemoryFs implements FsPort {
     return ok(undefined);
   }
 }
+
+/**
+ * 「写一份文件」的唯一入口（ADR-0046）：把 `atomicRename` 这条能力位的判断**收一处**。
+ *
+ * - `atomicRename !== false`：写同目录临时文件 → rename → 失败时**删掉临时文件**；
+ * - `atomicRename === false`（DSH 0.3.x 宿主 fs）：**直接写目标**，再用回读逐字校验兜住半写。
+ *
+ * 为什么收一处：2026-12-12 的写线事故里，`FsPort.atomicRename` 早就定义了，但调用方**没有读它**，
+ * 于是「tmp + rename」在无 rename 的宿主上必然失败并留下残骸（一天 46,210 个）。凡是写文件的地方都走这里，
+ * `tools/audit-fs-contract.ts` 会把绕开它的 `.rename(` 标红。
+ */
+export const writeTextAtomic = async (fs: FsPort, dest: string, text: string): Promise<Outcome<void>> => {
+  if (fs.atomicRename === false) {
+    const w = await fs.writeText(dest, text);
+    if (!w.ok) return w;
+    const back = await fs.readText(dest);
+    if (!back.ok || back.value !== text) return err("IO", `写后回读不一致：${dest}`, { path: dest }, true);
+    return ok(undefined);
+  }
+  const tmp = `${dest}.tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`; // wall-clock-ok: 临时文件名唯一性
+  const w = await fs.writeText(tmp, text);
+  if (!w.ok) return w;
+  const mv = await fs.rename(tmp, dest);
+  if (!mv.ok) {
+    await fs.unlink(tmp);
+    return mv;
+  }
+  return ok(undefined);
+};

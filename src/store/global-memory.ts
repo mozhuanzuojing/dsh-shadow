@@ -22,6 +22,7 @@ import type { Outcome } from "../contract/outcome.js";
 import { err, ok } from "../contract/outcome.js";
 import type { FsPort } from "./fs.js";
 import { defaultHome, registryDir } from "./registry.js";
+import { writeTextAtomic } from "./fs.js";
 import {
   computeVerdict,
   visibilityOf,
@@ -196,15 +197,8 @@ export const promoteGlobal = async (deps: GlobalDeps, input: PromoteInput): Prom
     updatedAt: now,
     decidedBy: input.decidedBy ?? "model",
   };
-  const body = `${JSON.stringify(entry, null, 2)}\n`;
-  const tmp = `${dir}/.${key}.tmp`;
-  const w = await deps.fs.writeText(tmp, body);
-  if (!w.ok) return w;
-  const mv = await deps.fs.rename(tmp, path);
-  if (!mv.ok) {
-    await deps.fs.unlink(tmp);
-    return mv;
-  }
+  const wrote = await writeTextAtomic(deps.fs, path, `${JSON.stringify(entry, null, 2)}\n`);
+  if (!wrote.ok) return wrote;
 
   // 容量：超过 MAX_ENTRIES 按 updatedAt 淘汰最旧（含刚刚没动过的老条目）。
   const all = await readGlobalEntries(deps);
@@ -298,15 +292,8 @@ export const reviewGlobal = async (
     );
     const verdict = computeVerdict(scores, entry.author, { now: at });
     const next: GlobalEntry = { ...entry, scores, verdict, updatedAt: at };
-    const body = `${JSON.stringify(next, null, 2)}\n`;
-    const tmp = `${globalDir(deps.home)}/.${entry.key}.tmp`;
-    const w = await deps.fs.writeText(tmp, body);
-    if (!w.ok) return w;
-    const mv = await deps.fs.rename(tmp, path);
-    if (!mv.ok) {
-      await deps.fs.unlink(tmp);
-      return mv;
-    }
+    const wrote = await writeTextAtomic(deps.fs, path, `${JSON.stringify(next, null, 2)}\n`);
+    if (!wrote.ok) return wrote;
     return ok({ entry: next, verdict });
   }
   const scores: Score[] = [
@@ -321,15 +308,9 @@ export const reviewGlobal = async (
     retractedAt: verdict.status === "retracted" ? (entry.retractedAt ?? at) : entry.retractedAt,
     updatedAt: at,
   };
-  const body = `${JSON.stringify(next, null, 2)}\n`;
-  const tmp = `${globalDir(deps.home)}/.${entry.key}.tmp`;
-  const w = await deps.fs.writeText(tmp, body);
-  if (!w.ok) return w;
-  const mv = await deps.fs.rename(tmp, path);
-  if (!mv.ok) {
-    await deps.fs.unlink(tmp);
-    return mv;
-  }
+  const wrote = await writeTextAtomic(deps.fs, path, `${JSON.stringify(next, null, 2)}\n`);
+  if (!wrote.ok) return wrote;
+  return ok({ entry: next, verdict });
   return ok({ entry: next, verdict });
 };
 
