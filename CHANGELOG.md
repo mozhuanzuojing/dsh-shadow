@@ -28,7 +28,7 @@
   （path/title 发现不受影响），本次不改。
 
 **写线降级与残骸收尸（ADR-0046，事故当天修复）**
-- 追加：写文件收成 `writeTextAtomic` 唯一入口（无原子 rename 直写+回读）；新增 `npm run audit:fs` 门（`.rename(` 必须消费 `atomicRename` 或标 `fs-rename-ok`），已进 verify。
+- 追加：写文件收成 `writeTextAtomic` 唯一入口（无原子 rename 直写+回读）；新增 `npm run audit:fs` 门（`.rename(` 必须消费 `atomicRename` 或标 `fs-rename-ok`），已进 verify；门扩到 .unlink( 需判断 fs.canUnlink 或标 fs-unlink-ok（12 处已交付）。
 - 事故：DSH 08:09 升级到 0.3.0-alpha.1（fs 契约 `rename` → `moveFile`）后，写线全部失败且不清理临时文件：
   一天内 `.shadow/lines` 里留下 **46,210 个 `.tmp-*`（~475 MB）**，记忆一条没写进去，外部只表现为「对话极其缓慢」。
 - 修：`capture.writeLine` 读 `fs.atomicRename`——无原子 rename 时**直写目标 + 回读校验**；rename 失败时**先删 tmp 再报错**。

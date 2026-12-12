@@ -1,3 +1,4 @@
+// fs-unlink-ok: 只删 .shadow/lines/*.tmp-*（自己写入失败的残骸），删不掉下次清扫会重试
 /**
  * v2 engine —— 线容器物化 + 从线重建（ADR-0026 Phase B/D）。
  *

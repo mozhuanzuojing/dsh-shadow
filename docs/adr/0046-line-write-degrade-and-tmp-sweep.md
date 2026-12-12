@@ -95,3 +95,11 @@ turn-stopping 丢弃 flush 的错误 → 连续 11 小时无人知道
   调用点必须满足其一——文件里出现 `atomicRename`/`writeTextAtomic`，或该行标 `// fs-rename-ok: <纯搬运，无临时文件>`。
   当前读数：扫描 234 文件 · 走统一入口 5 处 · 显式搬运 2 处 · 0 处未交代。
 - 这就是「能力位必须有消费方」的可执行形态：下次再有人绕开 `writeTextAtomic` 直接 tmp+rename，`verify` 会红。
+## 补记二（2026-12-12，把门扩到 `canUnlink`）
+
+- `audit:fs` 现在同时管两个能力位：`.rename(`（必须走 `writeTextAtomic` 或标 `fs-rename-ok`）与
+  `.unlink(`（必须判断 `fs.canUnlink`，或文件里说明 `fs-unlink-ok: <为什么失败可接受>`）。
+- 现状：扫描 234 文件 · rename 统一入口 5 / 显式搬运 2 · unlink 已交付 12 · 0 处未交代。
+  其中 5 个文件是**尽力而为**的删除（清自己的 tmp / 淘汰超限条目 / 摘死根），删不掉会重试，已在文件头写明理由。
+- 为什么不给 `canUnlink` 也做 `writeBytes` 那类统一入口：删除没有「替代写法」，正确的处理只有
+  「先判断、失败可见」两种；门只要求人交代过这件事。

@@ -1,3 +1,4 @@
+// fs-unlink-ok: 只删自己刚写的临时文件；删不掉不影响记忆正确性（最多留一个残骸，由 sweepLineTmp 清）
 /**
  * v2 engine/write — 采集状态机：事件 → pending → flush 事务。
  *
