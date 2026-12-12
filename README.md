@@ -2,8 +2,8 @@
 
 > **给 agent 记「为什么」的多维投影记忆——Observer 是中心，文件是投影面；每个点都带着它那一句话的庞大背景。** 一句话背后有坐标、证据链、材料、当时的决策与动作。v3 把**完整背景随点保存**，再沿「时间 × 同一件事」升维成 线 → 面 → 观察意识；产品仍是「面」，并诚实标出盲区。
 >
-> 状态：**v3.2.1（2026-12-12）**。v1 冻结在 `legacy/v1`（tag `legacy-v1`）；升级/回滚见 [MIGRATION](./docs/v2/MIGRATION.md)，变更见 [CHANGELOG](./CHANGELOG.md)。
-> 运行要求：Node ≥ 26、**DSH ≥ 0.3.0-alpha.1**（`engines.dsh` 是宿主真正校验的字段，装到更低版本会被判 `incompatible-version`）。
+> 状态：**v3.2.2（2026-12-12）**。v1 冻结在 `legacy/v1`（tag `legacy-v1`）；升级/回滚见 [MIGRATION](./docs/v2/MIGRATION.md)，变更见 [CHANGELOG](./CHANGELOG.md)。
+> 运行要求：Node ≥ 26、**DSH ≥ 0.3.0-rc.1**（`engines.dsh` 是宿主真正校验的字段，装到更低版本会被判 `incompatible-version`）。
 >
 > **维度口径（诚实，ADR-0036）**：点 → 线 → 面 → 观察意识 是**四层投影**，**时间只是坐标轴**（无 `dim:time`）。**观察意识当前=全局单层聚合**（计数/频次/盲区固定文案；多视角、盲区来自"被排除点"待落地）。面里 `task`/`project` 为实质取景，`session`/`day` 为聚合；`dim:line` 与 face 的"线"是两套口径。
 

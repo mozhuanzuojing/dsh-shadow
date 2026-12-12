@@ -6,13 +6,27 @@
 
 （无）
 
-**插件自检（ADR-0047）**\n- 追加：`writeTextAtomic` / `capture.writeLine` 在 rename 失败时改为「删 tmp → 回退直写 → 回读校验」，不再因宿主 `moveFile` 偶发失败而丢内容。
-- 每工作区 10 分钟一次：把 `atomicRename`/`canUnlink` 能力位、`.shadow/lines` 的 md/tmp 计数、最新写入时间、
-  本进程 flush 成功/失败，打成 `.shadow/indexes/selfcheck.json`（verdict + reasons + actions）。
-- 判定：`tmp>0` 或「本进程 0 成功 / N 失败」⇒ **fail**；无 unlink、目录 >2000 条目、写过但磁盘更旧 ⇒ warn。
-  同时发 `signals.note("selfcheck", …)`——但**落盘才是主载体**（重启后仍可查，这次事故的教训）。
-- 真机读数：`selfcheck ok · lines md=635 tmp=0 · rename=yes unlink=yes`。\n- 真机首跑抓到两个自检 bug 并修：宿主 `stat` 无 mtime（改从线文件名取时间）；「最新线文件 vs 最近写入」规则本身错（线名是起点时间），已换成「写过却一条线都没有」。
-- 测试：`test/unit/selfcheck.test.ts`（8 组）。
+## [3.2.2] — 2026-12-12
+
+**兼容下限抬升：DSH ≥ 0.3.0-rc.1**
+- `engines.dsh` 从 `>=0.3.0-alpha.1` 抬到 `>=0.3.0-rc.1`（本机在 0.3.0-rc.1 上实机验证：写线/自检/跨根召回均正常）。
+- 同批：`dsh-remote-wsl`、`dsh-kit` 同步抬到 `>=0.3.0-rc.1`（本地三插件保持同一兼容基线）。
+
+**写线止血（ADR-0046）**
+- `capture.writeLine` 读 `fs.atomicRename`：无原子 rename 时直写 + 回读校验；rename 失败时**删 tmp → 回退直写 → 回读**，不再丢这一回合的记忆。
+- `HostFs.rename` 在 `moveFile` 失败时回退 copy→verify→unlink；新增 `sweepLineTmp`（清扫 >1h 的 `.tmp-*`）与 `.shadow/lines` 目录规模告警。
+- `turn-stopping` 的 flush 失败改为 `signals.note` + debug（此前被丢弃，事故静默 11 小时）。
+- 写文件收成 `store/fs.ts` 的 `writeTextAtomic`；新增静态门 `npm run audit:fs`（`.rename(` 必须消费 `atomicRename`/标 `fs-rename-ok`；`.unlink(` 必须判断 `canUnlink`/标 `fs-unlink-ok`）。
+
+**插件自检（ADR-0047）**
+- 每工作区 10 分钟把能力位、`.shadow/lines` 的 md/tmp 计数、最新线时间、本进程 flush 成败打成 `.shadow/indexes/selfcheck.json`（verdict + reasons + actions）。
+- 判定：`tmp>0` 或「本进程 0 成功 / N 失败」⇒ fail；无 unlink / 目录 >2000 条目 / 写过却无线 ⇒ warn。落盘为主载体（重启后仍可查）。
+- 真机读数：`selfcheck ok · lines md=635 tmp=0 · rename=yes unlink=yes`。
+
+**数据恢复**
+- 事故期间 46,210 个 `.tmp-*`（~475MB）已隔离到各工作区 `.shadow/.trash/lines-tmp-20261212/`；其中 1,216 条线已还原（冲突 0、坏件 0）。
+
+
 ## [3.2.1] — 2026-12-12
 
 **DSH 0.3.0-alpha.1 实机复验 + 兼容下限抬升**
