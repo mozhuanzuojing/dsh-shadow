@@ -14,6 +14,7 @@ import type { ReadDeps } from "./engine/read/types.js";
 import { lineLoadError, withLines } from "./engine/read/face.js";
 import { Capture } from "./engine/write/capture.js";
 import { forgetColdLines, sweepLineTmp } from "./engine/lines.js";
+import { buildSelfCheck, renderSelfCheckLine } from "./engine/selfcheck.js";
 import type { FsPort } from "./store/fs.js";
 import { HostFs } from "./store/host-fs.js";
 import { IndexCache } from "./store/index-cache.js";
@@ -132,6 +133,8 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
    * 每会话 flush 时写一行到 `<ws>/.shadow/telemetry/injections-<date>.jsonl`。
    */
   const injections = new InjectionTracker();
+  /** 落盘结果计数（ADR-0047 自检用）：只在内存，随自检一起落盘成可读体检单。 */
+  const flushStats: { ok: number; fail: number; lastError?: string; lastWriteAt?: number } = { ok: 0, fail: 0 };
   const noteInjection = (sess: any, surface: InjectionSurface, chars: number): void => {
     try {
       if (chars > 0) injections.note(String(sess?.id ?? ""), String(sess?.header?.cwd ?? ""), surface, chars);
@@ -208,6 +211,31 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
         }
       } catch {
         /* 清扫失败不影响自注册 */
+      }
+      // 自检（ADR-0047）：把「写路径有没有在工作 / 残骸有没有在涨 / 目录有没有臃肿 / 能力位是否支持」
+      // 落成 .shadow/indexes/selfcheck.json。2026-12-12 的写线事故若有它，08:09 就能看到，而不是等对话变慢。
+      try {
+        const sc = await buildSelfCheck({
+          fs: fsPort,
+          ws: key,
+          now: new Date(),
+          flush: { ok: flushStats.ok, fail: flushStats.fail, lastError: flushStats.lastError },
+          lastWriteAt: flushStats.lastWriteAt,
+        });
+        if (sc.ok) {
+          debugLog(key, renderSelfCheckLine(sc.value));
+          if (sc.value.verdict === "fail") {
+            signals.note("selfcheck", "FAIL", renderSelfCheckLine(sc.value), sc.value.actions[0] ?? "看 .shadow/indexes/selfcheck.json");
+          } else if (sc.value.verdict === "warn") {
+            signals.note("selfcheck", "WARN", renderSelfCheckLine(sc.value), sc.value.actions[0] ?? "看 .shadow/indexes/selfcheck.json");
+          } else {
+            signals.clear("selfcheck");
+          }
+        } else {
+          signals.note("selfcheck", sc.error.code, `自检失败：${sc.error.message}`, "体检单没写成；记忆写入本身可能仍正常。");
+        }
+      } catch {
+        /* 自检失败不影响自注册 */
       }
       const r = await registerWorkspace(fsPort, config.discovery.registryHome, { root: key });
       if (!r.ok) {
@@ -356,6 +384,10 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
     const r = await capture.flush(ag?.id);
     // 无 agent.id 的事件落在 __unknown__ 桶：turn-stopping 也要给它一次落盘机会。
     const u = await capture.flush(undefined);
+    if (r.ok && u.ok) {
+      flushStats.ok += 1;
+      flushStats.lastWriteAt = Date.now(); // wall-clock-ok: 与文件 mtime 比较，必须同源
+    }
     // 落盘失败**必须可见**（ADR-0046）：2026-12-12 写线 rename 失败连续 11 小时无人发现，
     // 外部表现只是「对话变慢」，而记忆其实一条都没写进去。
     const bad = r.ok ? (u.ok ? null : u.error) : r.error;
@@ -366,6 +398,8 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
         `落盘失败：${bad.message}`,
         "本回合记忆未写盘；pending 保留待下次重试（若持续出现，先查 .shadow/lines 是否在涨 .tmp 残骸）。",
       );
+      flushStats.fail += 1;
+      flushStats.lastError = `${bad.code}: ${bad.message}`;
       debugLog(ag?.session?.header?.cwd, `flush-failed ${bad.code} ${bad.message}`);
     }
     // 自动召回缓存刷新（ADR-0018）：每轮结束把任务卡算好放进内存，供下一步 systemPrompt.context 同步读取。
