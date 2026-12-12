@@ -425,12 +425,28 @@ export class Capture {
     const header = { lineId, session, entry, startAt: nowIso };
     const pt = { seq: 1, at, kind: "turn", rel: `${rel}#1`, text: sum, body };
     const text = `${renderLineHeader(header)}${renderPointLine(pt)}\n`;
-    // 新建线：写临时文件再 rename，避免半写（崩溃时不留半条线）。
-    const tmp = `${base}/${rel}.tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`; // wall-clock-ok: 临时文件名唯一性
-    const w0 = await fs.writeText(tmp, text);
-    if (!w0.ok) return w0;
-    const mv = await fs.rename(tmp, `${base}/${rel}`);
-    if (!mv.ok) return mv;
+    // 新建线：**先看 fs 有没有原子 rename**（ADR-0046）。
+    // 宿主 fs 只有 moveFile、rename 失败时，写临时文件再 rename 会留下 .tmp 残骸——
+    // 2026-12-12 实测：DSH 升到 0.3.x 后一天内留下 46,210 个 .tmp（~475MB），写线全部静默失败。
+    // 口径：atomicRename=false 直接写目标（写完靠 readText 回读校验）；有 rename 但失败时**必须清理**临时文件再报错。
+    if (fs.atomicRename === false) {
+      const direct = await fs.writeText(`${base}/${rel}`, text);
+      if (!direct.ok) return direct;
+      const back = await fs.readText(`${base}/${rel}`);
+      if (!back.ok || back.value !== text) {
+        return err("IO", `写线回读不一致：${rel}（宿主无原子 rename，已直写并校验）`, { path: rel }, true);
+      }
+    } else {
+      const tmp = `${base}/${rel}.tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`; // wall-clock-ok: 临时文件名唯一性
+      const w0 = await fs.writeText(tmp, text);
+      if (!w0.ok) return w0;
+      const mv = await fs.rename(tmp, `${base}/${rel}`);
+      if (!mv.ok) {
+        // 失败也要收尸：否则每回合残留一个 4KB tmp，目录会涨到几万条（真机实测 46,210）。
+        const cleaned = await fs.unlink(tmp);
+        return cleaned.ok ? mv : err("IO", `写线失败且临时文件清理失败：${rel}`, { path: tmp, cause: mv.error.code }, true);
+      }
+    }
     this.openLines.set(key, { rel, lineId, lastAt: nowIso, seq: 1, header });
     return ok({ rel: pt.rel });
   }

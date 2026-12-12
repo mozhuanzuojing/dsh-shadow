@@ -13,7 +13,7 @@ import { SignalStore } from "./engine/signals.js";
 import type { ReadDeps } from "./engine/read/types.js";
 import { lineLoadError, withLines } from "./engine/read/face.js";
 import { Capture } from "./engine/write/capture.js";
-import { forgetColdLines } from "./engine/lines.js";
+import { forgetColdLines, sweepLineTmp } from "./engine/lines.js";
 import type { FsPort } from "./store/fs.js";
 import { HostFs } from "./store/host-fs.js";
 import { IndexCache } from "./store/index-cache.js";
@@ -198,6 +198,17 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
       const now = Date.now(); // wall-clock-ok: 归档扫描节流（60s） // wall-clock-ok: 自注册节流窗口（10min），不参与日期判定
       if (now - (lastRegisterAt.get(key) ?? 0) < 10 * 60_000) return;
       lastRegisterAt.set(key, now);
+      // 顺带清扫写线的 .tmp 残骸（ADR-0046）：rename 失败过一次就留一个 4KB 文件，
+      // 真机实测一天能涨到 46,210 个（~475MB），目录越大每次 flush/listDir 越慢。只删够旧的。
+      try {
+        const swept = await sweepLineTmp(fsPort, key);
+        if (swept.removed) signals.note("lines", "TMP_SWEPT", `清扫写线残骸 ${swept.removed} 个（.shadow/lines/*.tmp-*）`, "这是历史写入失败的遗留，已删除；若仍持续出现说明宿主 rename 仍在失败。");
+        if (swept.total > 2000) {
+          signals.note("lines", "DIR_BLOAT", `.shadow/lines 条目 ${swept.total} 个`, "目录过大时每次 flush 都会变慢；检查是否有 .tmp 残骸或点文件误写进该目录。");
+        }
+      } catch {
+        /* 清扫失败不影响自注册 */
+      }
       const r = await registerWorkspace(fsPort, config.discovery.registryHome, { root: key });
       if (!r.ok) {
         signals.note(
@@ -345,6 +356,18 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
     const r = await capture.flush(ag?.id);
     // 无 agent.id 的事件落在 __unknown__ 桶：turn-stopping 也要给它一次落盘机会。
     const u = await capture.flush(undefined);
+    // 落盘失败**必须可见**（ADR-0046）：2026-12-12 写线 rename 失败连续 11 小时无人发现，
+    // 外部表现只是「对话变慢」，而记忆其实一条都没写进去。
+    const bad = r.ok ? (u.ok ? null : u.error) : r.error;
+    if (bad) {
+      signals.note(
+        "capture.flush",
+        bad.code,
+        `落盘失败：${bad.message}`,
+        "本回合记忆未写盘；pending 保留待下次重试（若持续出现，先查 .shadow/lines 是否在涨 .tmp 残骸）。",
+      );
+      debugLog(ag?.session?.header?.cwd, `flush-failed ${bad.code} ${bad.message}`);
+    }
     // 自动召回缓存刷新（ADR-0018）：每轮结束把任务卡算好放进内存，供下一步 systemPrompt.context 同步读取。
     try {
         const sess = ag?.session;

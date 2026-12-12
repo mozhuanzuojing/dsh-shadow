@@ -27,6 +27,15 @@
 - 未做：`Workspace.updatedAt` 在 0.3.0 是字符串，`Number(updatedAt)||0` 只影响发现排序的 freshest 判断
   （path/title 发现不受影响），本次不改。
 
+**写线降级与残骸收尸（ADR-0046，事故当天修复）**
+- 事故：DSH 08:09 升级到 0.3.0-alpha.1（fs 契约 `rename` → `moveFile`）后，写线全部失败且不清理临时文件：
+  一天内 `.shadow/lines` 里留下 **46,210 个 `.tmp-*`（~475 MB）**，记忆一条没写进去，外部只表现为「对话极其缓慢」。
+- 修：`capture.writeLine` 读 `fs.atomicRename`——无原子 rename 时**直写目标 + 回读校验**；rename 失败时**先删 tmp 再报错**。
+- 修：`HostFs.rename` 在 `moveFile` 失败时回退 copy→verify→unlink（原来只在「没有 moveFile」时才走）。
+- 修：`turn-stopping` 的 flush 失败改为 `signals.note` + debug，不再静默丢弃。
+- 新增：`sweepLineTmp`（自注册时顺带清扫 >1h 的 `.tmp-*`；目录 >2000 条时报 `DIR_BLOAT`）。
+- 测试：`test/unit/capture-write-line.test.ts`（无 rename 直写 / rename 失败收尸 / 清扫只删旧件）。
+- 已把 46,210 个 tmp 移入各工作区 `.shadow/.trash/lines-tmp-20261212/`（可回退，未删）。
 ## [3.2.0] — 2026-12-12
 
 **跨根读面并入线记忆（68f587a）**

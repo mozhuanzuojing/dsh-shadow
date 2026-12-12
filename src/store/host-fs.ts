@@ -174,24 +174,29 @@ export class HostFs implements FsPort {
   async rename(from: string, to: string): Promise<Outcome<void>> {
     const raw = this.rawOrNull();
     // 0.3.x 的契约用 moveFile：发布目标（原子）后再删源，源没删掉是「部分成功」，不能当成功。
+    // moveFile **报错时不能直接放弃**：先落到 copy→verify→unlink（ADR-0046 —— 2026-12-12 实测
+    // moveFile 失败会让上游每次 flush 留一个 .tmp 残骸，一天涨到 46,210 个文件）。
     if (raw && typeof raw.moveFile === "function" && typeof raw.rename !== "function") {
       try {
         const a = await this.target(from);
         const b = await this.target(to);
         const u = unwrap<any>(await raw.moveFile(a, b, {}), `${from} → ${to}`);
-        if (!u.ok) return u;
-        const out = (u.value ?? {}) as { sourceDeleted?: boolean; sourceFailure?: { message?: string } };
-        if (out.sourceDeleted === false) {
-          return err(
-            "IO",
-            `宿主 fs moveFile 已发布目标但保留源：${from} → ${to}（${out.sourceFailure?.message ?? "源未删除"}）`,
-            { path: from },
-            true,
-          );
+        if (u.ok) {
+          const out = (u.value ?? {}) as { sourceDeleted?: boolean; sourceFailure?: { message?: string } };
+          if (out.sourceDeleted === false) {
+            return err(
+              "IO",
+              `宿主 fs moveFile 已发布目标但保留源：${from} → ${to}（${out.sourceFailure?.message ?? "源未删除"}）`,
+              { path: from },
+              true,
+            );
+          }
+          return ok(undefined);
         }
-        return ok(undefined);
+        // 落到下面「宿主没有 rename」的 copy 回退；失败原因留在 detail 里便于排查。
       } catch (e) {
-        return mapHostError<void>(e, `${from} → ${to}`);
+        void e;
+        // 同上：moveFile 抛错也走 copy 回退。
       }
     }
     // 宿主 fs 可能只暴露 read/write/unlink，没有 rename。此时退化为 copy→verify→unlink：

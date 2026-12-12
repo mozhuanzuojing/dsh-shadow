@@ -208,7 +208,7 @@ const collectCold = async (
     const r = await fs.readText(`${dir}/${f.name}`);
     if (r.ok) entries.push({ name: f.name, text: r.value });
   }
-  const nowMs = now ? new Date(now).getTime() : Date.now();
+  const nowMs = now ? new Date(now).getTime() : Date.now(); // wall-clock-ok: 独立调用（CLI/测试）的默认值，调用方传注入时钟
   const cutoff = new Date(nowMs - Math.max(0, olderThanDays) * 86_400_000).toISOString();
   return { base, cutoff, candidates: selectColdLines(entries, cutoff) };
 };
@@ -226,7 +226,7 @@ export const forgetColdLines = async (
   const { base, cutoff, candidates } = await collectCold(fs, ws, olderThanDays, opts.now);
   let moved = 0;
   if (opts.apply && candidates.length) {
-    const nowMs = opts.now ? new Date(opts.now).getTime() : Date.now();
+    const nowMs = opts.now ? new Date(opts.now).getTime() : Date.now(); // wall-clock-ok: 同上，默认值
     const ts = new Date(nowMs).toISOString().replace(/[:.]/g, "-");
     const trash = `${base}/.shadow/.trash/lines-forgotten-${ts}`;
     const mk = await fs.mkdirp(trash);
@@ -293,7 +293,7 @@ export const lineSignature = async (fs: FsPort, ws: string, opts: LineReadOpts =
     for (const f of tailOf(ls.value.filter((x) => x.name.endsWith(".md")), opts.tailFiles)) {
       const st = await fs.stat(`${base}/${sub}/${f.name}`);
       // 用 version(size:mtime) 签名；stat 不可用则给唯一随机 → 强制缓存 miss 重解析（宁可慢，绝不"新点看不到"）。
-      const ver = st.ok ? st.value.version ?? `${st.value.size}:${st.value.mtimeMs}` : `?${Date.now()}-${Math.random()}`;
+      const ver = st.ok ? st.value.version ?? `${st.value.size}:${st.value.mtimeMs}` : `?${Date.now()}-${Math.random()}`; // wall-clock-ok: 缓存键唯一性（stat 失败时）
       parts.push(`${sub}|${f.name}:${ver}`);
     }
   }
@@ -313,4 +313,40 @@ export const loadAtomsFromLinesCached = async (
   const res = await loadAtomsFromLines(fs, ws, opts);
   lineAtomsCache.set(key, { sig, res });
   return res;
+};
+
+/**
+ * 清扫 `.shadow/lines/` 里的 `.tmp-*` 残骸（ADR-0046）。
+ *
+ * 为什么需要：写新线走「写 tmp → rename」，rename 失败时若不清扫，每回合残留一个 4KB 文件；
+ * 2026-12-12 实测一天内 46,210 个（~475MB），目录变大后每次 flush/listDir 都变慢。
+ * 只删**够旧**的（默认 1 小时），避免误删正在写的那一个；返回条数供 signals 上报。
+ */
+export const sweepLineTmp = async (
+  fs: FsPort,
+  ws: string,
+  opts: { maxAgeMs?: number; nowMs?: number } = {},
+): Promise<{ removed: number; kept: number; errors: number; total: number }> => {
+  const base = String(ws).replace(/\\/g, "/").replace(/\/+$/, "");
+  const dir = `${base}/.shadow/lines`;
+  const ls = await fs.listDir(dir);
+  if (!ls.ok) return { removed: 0, kept: 0, errors: 0, total: 0 };
+  const maxAge = Math.max(60_000, Number(opts.maxAgeMs ?? 3_600_000));
+  const nowMs = Number(opts.nowMs ?? Date.now()); // wall-clock-ok: 文件 mtime 是墙钟，比较必须同源
+  let removed = 0;
+  let kept = 0;
+  let errors = 0;
+  for (const f of ls.value) {
+    if (f.type !== "file" || !f.name.includes(".tmp-")) continue;
+    const st = await fs.stat(`${dir}/${f.name}`);
+    const mtime = st.ok ? Number(st.value.mtimeMs) : NaN;
+    if (!Number.isFinite(mtime) || nowMs - mtime < maxAge) {
+      kept += 1;
+      continue;
+    }
+    const r = await fs.unlink(`${dir}/${f.name}`);
+    if (r.ok) removed += 1;
+    else errors += 1;
+  }
+  return { removed, kept, errors, total: ls.value.filter((f) => f.type === "file").length };
 };
