@@ -59,10 +59,11 @@ const run = async (): Promise<void> => {
     });
     feed();
     const r = await cap.flush("session-T1");
-    assert.equal(r.ok, false, "rename 失败必须报错（不得伪成功）");
+    assert.ok(r.ok, `rename 失败应回退直写并成功：${r.ok ? "" : r.error.message}`);
     const ls = await fs.listDir(`${ws}/.shadow/lines`);
-    const leftovers = (ls.ok ? ls.value.map((f: any) => f.name) : []).filter((n: string) => n.includes(".tmp-"));
-    assert.equal(leftovers.length, 0, `失败时必须收尸，实际残留：${leftovers.join(",")}`);
+    const names = ls.ok ? ls.value.map((f: any) => f.name) : [];
+    assert.equal(names.filter((n: string) => n.includes(".tmp-")).length, 0, "必须收尸");
+    assert.ok(names.some((n: string) => n.endsWith(".md")), "回退直写必须把线文件写出来（不能丢记忆）");
   }
 
   // 4) 清扫：只删够旧的 .tmp，保留刚写的
@@ -87,7 +88,7 @@ const run = async (): Promise<void> => {
     assert.ok(names.includes("c.md"), ".md 不是残骸，绝不删");
   }
 
-  console.log("✔ capture-write-line：无 rename 直写 / rename 失败收尸 / tmp 清扫只删旧件");
+  console.log("✔ capture-write-line：无 rename 直写 / rename 失败收尸并回退直写 / tmp 清扫只删旧件");
 };
 
 void run();

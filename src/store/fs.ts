@@ -277,8 +277,14 @@ export const writeTextAtomic = async (fs: FsPort, dest: string, text: string): P
   if (!w.ok) return w;
   const mv = await fs.rename(tmp, dest);
   if (!mv.ok) {
+    // rename 失败不等于「不能写」：回收临时文件后**回退直写 + 回读校验**，
+    // 宁可少一次原子性，也不要丢内容（2026-12-12 实测宿主 moveFile 偶发失败但仍可写）。
     await fs.unlink(tmp);
-    return mv;
+    const w = await fs.writeText(dest, text);
+    if (!w.ok) return mv;
+    const back = await fs.readText(dest);
+    if (!back.ok || back.value !== text) return mv;
+    return ok(undefined);
   }
   return ok(undefined);
 };

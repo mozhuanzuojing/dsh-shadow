@@ -443,9 +443,13 @@ export class Capture {
       if (!w0.ok) return w0;
       const mv = await fs.rename(tmp, `${base}/${rel}`);
       if (!mv.ok) {
-        // 失败也要收尸：否则每回合残留一个 4KB tmp，目录会涨到几万条（真机实测 46,210）。
-        const cleaned = await fs.unlink(tmp);
-        return cleaned.ok ? mv : err("IO", `写线失败且临时文件清理失败：${rel}`, { path: tmp, cause: mv.error.code }, true);
+        // rename 失败也要收尸（否则每回合残留一个 4KB tmp，真机实测 46,210 个），
+        // 然后**回退直写 + 回读校验**：宁可少一次原子性，也不能把这一回合的记忆丢掉。
+        await fs.unlink(tmp);
+        const direct = await fs.writeText(`${base}/${rel}`, text);
+        if (!direct.ok) return mv;
+        const back = await fs.readText(`${base}/${rel}`);
+        if (!back.ok || back.value !== text) return err("IO", `写线回读不一致：${rel}`, { path: rel }, true);
       }
     }
     this.openLines.set(key, { rel, lineId, lastAt: nowIso, seq: 1, header });

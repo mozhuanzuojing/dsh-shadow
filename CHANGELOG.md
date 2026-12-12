@@ -6,7 +6,7 @@
 
 （无）
 
-**插件自检（ADR-0047）**
+**插件自检（ADR-0047）**\n- 追加：`writeTextAtomic` / `capture.writeLine` 在 rename 失败时改为「删 tmp → 回退直写 → 回读校验」，不再因宿主 `moveFile` 偶发失败而丢内容。
 - 每工作区 10 分钟一次：把 `atomicRename`/`canUnlink` 能力位、`.shadow/lines` 的 md/tmp 计数、最新写入时间、
   本进程 flush 成功/失败，打成 `.shadow/indexes/selfcheck.json`（verdict + reasons + actions）。
 - 判定：`tmp>0` 或「本进程 0 成功 / N 失败」⇒ **fail**；无 unlink、目录 >2000 条目、写过但磁盘更旧 ⇒ warn。
