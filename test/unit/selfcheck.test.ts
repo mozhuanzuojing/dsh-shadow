@@ -88,7 +88,17 @@ const run = async (): Promise<void> => {
     assert.equal(r.ok, false);
   }
 
-  console.log("✔ selfcheck：健康 / 残骸⇒fail / 落盘全失败⇒fail / 无 unlink⇒warn / 目录臃肿⇒warn / 落盘自检单 / 空 ws 报错");
+  // 8) 本进程说写成功、目录里却没有线 ⇒ warn（写到了别处）
+  {
+    const mem = new MemoryFs();
+    const fs: any = Object.create(mem);
+    const r = await buildSelfCheck({ fs, ws: "/ws/empty", now, flush: { ok: 2, fail: 0 } });
+    assert.ok(r.ok);
+    assert.equal(r.value.verdict, "warn");
+    assert.ok(r.value.reasons.some((x) => x.includes("没有任何线文件")));
+  }
+
+  console.log("✔ selfcheck：健康 / 残骸⇒fail / 落盘全失败⇒fail / 无 unlink⇒warn / 目录臃肿⇒warn / 落盘自检单 / 空 ws 报错 / 写过却无线⇒warn");
 };
 
 void run();

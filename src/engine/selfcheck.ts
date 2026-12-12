@@ -33,6 +33,7 @@ export interface SelfCheckReport {
   ws: string;
   verdict: "ok" | "warn" | "fail";
   capabilities: { atomicRename: boolean; canUnlink: boolean };
+  /** newestMdAt 是**线起点**时间（来自文件名），不是最后一次追加；只作参考。 */
   lines: { md: number; tmp: number; newestMdAt: string | null; newestMdAgeMin: number | null };
   atoms: number;
   flush: { ok: number; fail: number; lastError?: string } | null;
@@ -40,6 +41,14 @@ export interface SelfCheckReport {
   actions: string[];
 }
 
+/** 从线文件名解析时间（`2026-12-12--194433--…` ⇒ 本地时间的时间戳）；不是线名返回 null。 */
+export const nameTimeMs = (name: string): number | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})--(\d{2})(\d{2})(\d{2})--/.exec(String(name));
+  if (!m) return null;
+  const [, y, mo, d, hh, mm, ss] = m;
+  const t = new Date(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm), Number(ss)).getTime();
+  return Number.isFinite(t) ? t : null;
+};
 const ageMin = (now: number, at: number | null): number | null => (at == null ? null : Math.max(0, Math.round((now - at) / 60000)));
 
 export const buildSelfCheck = async (input: SelfCheckInput): Promise<Outcome<SelfCheckReport>> => {
@@ -61,8 +70,17 @@ export const buildSelfCheck = async (input: SelfCheckInput): Promise<Outcome<Sel
         continue;
       }
       if (!f.name.endsWith(".md")) continue;
+      // 线文件名自带时间（`YYYY-MM-DD--HHMMSS--session--entry.md`）：**以它为准**。
+      // 2026-12-12 实测：DSH 0.3.x 的宿主 `stat` 不返回 mtime（拿到 0 / undefined），
+      // 用 mtime 判断「最新写入」会得到 1970，自检就误报 warn。文件名是唯一两侧都可靠的时间源。
+      const fromName = nameTimeMs(f.name);
+      if (fromName != null) {
+        md.push({ name: f.name, mtime: fromName });
+        continue;
+      }
       const st = await input.fs.stat(`${linesDir}/${f.name}`);
-      md.push({ name: f.name, mtime: st.ok ? Number(st.value.mtimeMs) : NaN });
+      const m = st.ok ? Number(st.value.mtimeMs) : NaN;
+      md.push({ name: f.name, mtime: Number.isFinite(m) && m > 946684800000 ? m : NaN });
     }
   }
   const newestMd = md.reduce<number | null>((acc, x) => (Number.isFinite(x.mtime) && (acc == null || x.mtime > acc) ? x.mtime : acc), null);
@@ -98,11 +116,10 @@ export const buildSelfCheck = async (input: SelfCheckInput): Promise<Outcome<Sel
     bump("fail");
     actions.push("看 .shadow/lines 是否在涨 tmp；查 HostFs.moveFile/写入权限");
   }
-  // 精确版：本进程**确实写过**（lastWriteAt），但磁盘上最新 .md 比它还旧 ⇒ 写到了别处/没落盘。
-  if (input.lastWriteAt && newestMd != null && newestMd < input.lastWriteAt - 60_000) {
-    reasons.push(
-      `本进程最近写入 ${new Date(input.lastWriteAt).toISOString()}，但最新线文件停在 ${new Date(newestMd).toISOString()}（写到了别处或没落盘）`,
-    );
+  // 「写过但目录里一条线都没有」才是真异常；不用「文件名时间 vs 最近写入」比较——
+  // 线文件名是**线起点**时间，往旧线追加会让它显得很旧（2026-12-12 实测误报过一次）。
+  if ((input.flush?.ok ?? 0) > 0 && md.length === 0) {
+    reasons.push("本进程有成功落盘，但 .shadow/lines 里没有任何线文件（可能写到了别的工作区）");
     bump("warn");
   }
   if (entries > 2000) {

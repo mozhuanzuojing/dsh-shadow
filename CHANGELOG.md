@@ -11,8 +11,8 @@
   本进程 flush 成功/失败，打成 `.shadow/indexes/selfcheck.json`（verdict + reasons + actions）。
 - 判定：`tmp>0` 或「本进程 0 成功 / N 失败」⇒ **fail**；无 unlink、目录 >2000 条目、写过但磁盘更旧 ⇒ warn。
   同时发 `signals.note("selfcheck", …)`——但**落盘才是主载体**（重启后仍可查，这次事故的教训）。
-- 真机读数：`selfcheck ok · lines md=635 tmp=0 · rename=yes unlink=yes`。
-- 测试：`test/unit/selfcheck.test.ts`（7 组）。
+- 真机读数：`selfcheck ok · lines md=635 tmp=0 · rename=yes unlink=yes`。\n- 真机首跑抓到两个自检 bug 并修：宿主 `stat` 无 mtime（改从线文件名取时间）；「最新线文件 vs 最近写入」规则本身错（线名是起点时间），已换成「写过却一条线都没有」。
+- 测试：`test/unit/selfcheck.test.ts`（8 组）。
 ## [3.2.1] — 2026-12-12
 
 **DSH 0.3.0-alpha.1 实机复验 + 兼容下限抬升**
