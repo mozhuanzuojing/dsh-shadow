@@ -165,7 +165,30 @@ import { HostFs } from "../../dist/store/host-fs.js";
   assert.deepEqual(seen[1][3], policy, "deleteFile 第 4 参必须是 sandboxPolicy（漏传 ⇒ 工作区外删不掉）");
 }
 
+// 8) **行为级**：模拟 rc.2 的默认策略——"没带 sandboxPolicy 就拒绝删除"。
+// 这是 2026-12-15 "能写不能删" 的最小复现：带 policy 必成、不带必 PERMISSION。
+// 比"参数位置"更硬：即使将来契约换来换去，这条也会在插件真的删不掉东西时红。
+{
+  const policy = { mode: "danger-full-access", workspaceRoot: "D:/project/dsh1" };
+  const policyEnforcingHost = {
+    resolve: async (p: string) => ({ displayPath: p }),
+    readText: async () => "",
+    writeText: async () => ({ size: 0 }),
+    listDir: async () => [],
+    deleteFile: async (_t: any, _e?: any, _s?: any, pol?: any) => {
+      if (!pol) throw new Error("EACCES: permission denied");
+      return { before: "" };
+    },
+  };
+  const okWith = await new HostFs(policyEnforcingHost, policy).unlink("/outside/x.tmp");
+  assert.equal(okWith.ok, true, "带 sandboxPolicy 的删除必须被宿主接受");
+  const without = await new HostFs(policyEnforcingHost).unlink("/outside/x.tmp");
+  assert.equal(without.ok, false, "不带 policy 时宿主拒绝（这正是 2026-12-15 的真实现象）");
+  if (!without.ok) assert.equal(without.error.code, "PERMISSION");
+}
+
 console.log(
   "✔ host-fs：未就绪 UNAVAILABLE、stat=undefined→NOT_FOUND、惰性就绪、无 rename 时 copy+verify+unlink、" +
-    "0.3.x moveFile/deleteFile 契约、部分成功不报成功、sandboxPolicy 位置正确",
+    "0.3.x moveFile/deleteFile 契约、部分成功不报成功、sandboxPolicy 位置正确、" +
+    "无 policy 则删不掉（行为级复现）",
 );
