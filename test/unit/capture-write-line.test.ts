@@ -82,6 +82,9 @@ const run = async (): Promise<void> => {
         : { ok: true, value: { size: 1, mtimeMs: 119_000, version: "1:1" } };
     const swept = await sweepLineTmp(fs, ws, { maxAgeMs: 60_000, nowMs: 120_000 });
     assert.equal(swept.removed, 1, "旧的 tmp 应被清扫");
+    // 2026-12-15 实测的误报形态：total 用 listDir 旧快照算 ⇒ 刚扫掉 4853 个旧 tmp 后
+    // 仍报"5490 个 > 2000 阈值"。total 必须是**清扫后**的文件数（这里 3 个 → 删 1 → 2）。
+    assert.equal(swept.total, 2, "total 必须是清扫后的文件数（旧快照数会把清扫误报成目录膨胀）");
     const after = await mem.listDir(dir);
     const names = after.ok ? after.value.map((f: any) => f.name) : [];
     assert.ok(names.includes("b.md.tmp-fresh"), "新 tmp 不能误删（可能正在写）");

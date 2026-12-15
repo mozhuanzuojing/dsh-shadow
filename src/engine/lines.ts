@@ -317,19 +317,19 @@ export const loadAtomsFromLinesCached = async (
 };
 
 /**
- * 清扫 `.shadow/lines/` 里的 `.tmp-*` 残骸（ADR-0046）。
+ * 通用：清扫某个目录里的 `*.tmp-*` 残骸（`writeTextAtomic` 的临时文件命名是 `<dest>.tmp-<ts>-<rand>`）。
  *
- * 为什么需要：写新线走「写 tmp → rename」，rename 失败时若不清扫，每回合残留一个 4KB 文件；
+ * 为什么需要（ADR-0046）：写新线走「写 tmp → rename」，rename 失败时若不清扫，每回合残留一个 4KB 文件；
  * 2026-12-12 实测一天内 46,210 个（~475MB），目录变大后每次 flush/listDir 都变慢。
- * 只删**够旧**的（默认 1 小时），避免误删正在写的那一个；返回条数供 signals 上报。
+ * 只删**够旧**的，避免误删正在写的那一个；返回条数供 signals 上报。
+ * `total` = 清扫后的文件数（2026-12-15 修正：旧实现用 listDir 快照数，把刚扫掉的 4853 个旧 tmp
+ * 也算进"目录膨胀"，误报 `DIR_BLOAT 5490`）。
  */
-export const sweepLineTmp = async (
+export const sweepTmpFiles = async (
   fs: FsPort,
-  ws: string,
+  dir: string,
   opts: { maxAgeMs?: number; nowMs?: number } = {},
 ): Promise<{ removed: number; kept: number; errors: number; total: number }> => {
-  const base = String(ws).replace(/\\/g, "/").replace(/\/+$/, "");
-  const dir = `${base}/.shadow/lines`;
   const ls = await fs.listDir(dir);
   if (!ls.ok) return { removed: 0, kept: 0, errors: 0, total: 0 };
   // 阈值从 1h 收到 10min：残骸本来就是「刚写失败」的证据，留太久只会让目录膨胀。
@@ -350,5 +350,18 @@ export const sweepLineTmp = async (
     if (r.ok) removed += 1;
     else errors += 1;
   }
-  return { removed, kept, errors, total: ls.value.filter((f) => f.type === "file").length };
+  // `total` = **清扫后**目录里的文件数（不是 listDir 快照的旧数）。
+  // 2026-12-15 实测：一次扫掉 4853 个旧 tmp（12-12 事故遗留），实际目录 637 个文件，
+  // 但用快照数算出的 5490 > 2000 ⇒ 误报 `DIR_BLOAT 条目 5490`（"条目"量纲也不明）。
+  // 现在 `total - removed` = 清扫后的真实文件数；阈值 2000 只对清扫后的规模报警。
+  return { removed, kept, errors, total: ls.value.filter((f) => f.type === "file").length - removed };
+};
+
+export const sweepLineTmp = async (
+  fs: FsPort,
+  ws: string,
+  opts: { maxAgeMs?: number; nowMs?: number } = {},
+): Promise<{ removed: number; kept: number; errors: number; total: number }> => {
+  const base = String(ws).replace(/\\/g, "/").replace(/\/+$/, "");
+  return sweepTmpFiles(fs, `${base}/.shadow/lines`, opts);
 };

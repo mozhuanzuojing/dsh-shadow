@@ -11,7 +11,7 @@
 **兼容下限抬升：DSH ≥ 0.3.0-rc.2**
 - `engines.dsh` 从 `>=0.3.0-rc.1` 抬到 `>=0.3.0-rc.2`（本机宿主已是 0.3.0-rc.2，实机验证：写线/自检/召回正常）。
 - 依据：0.3.0-rc.1、rc.2 两份升级指南只动 Computer use（`cua-bundle-retired`：`@deepseek-ai/dsh-cua-bundle` 及其导出配置移除；`cua-native-cleanup`：CUA 包目录迁移导致 `make clean` 中止），与本插件零接触（本仓 `cua` 字样仅在文档/索引里）。
-- 同批：`dsh-remote-wsl` 同步抬到 `>=0.3.0-rc.2`（0.12.7）；`dsh-kit` 不在此工作区，若也维护需另行同步（保持三插件同一兼容基线）。
+- 同批：`dsh-remote-wsl` 0.12.7 与 `dsh-kit` 6.2.4（profile 里 link 的 `D:/project/github-repo/git/dsh-kit`）也抬到 `>=0.3.0-rc.2`；`dsh-kit` 上一版 6.2.3 漏改了仓根 package.json 与根 README 版本行，版本一致性门实测报错，本次一并修到 6.2.4。
 
 **修：宿主 fs 调用的 `sandboxPolicy` 漏传（"能写不能删"，ADR-0048）**
 - 症状（rc.2 实测）：`read_shadow(shadow-manifest)` 报 `registry 自注册失败：已复制但删除源失败（无权访问）` + `selfcheck fail · 临时文件回收失败 7 次`；`~/.dsh-shadow/roots` 里 6 个 `.tmp` 与同名 `.json` 内容/mtime 一致。
@@ -20,6 +20,12 @@
 - 兜底：新增 `pruneRegistryTmp()`——每次注册成功后清账本目录里 **超过 1h 的 `*.tmp`**（新鲜的不动、`.json` 不动、删不掉计数不抛）。
 - 断言：`test/unit/host-fs.test.ts` 钉住 policy 的第 4/5 参位置；`test/unit/registry-prune.test.ts` 钉住"只删过期 .tmp"。
 - 现场清理：已删除历史 6 个 `.tmp` 与 lines 的 1 个写线残骸（清理前 `.tmp=6` → 后 `0`，账本 11 条完好）。
+
+**修：`DIR_BLOAT` 误报（total 用了清扫前的快照数）**
+- 症状：`read_shadow` 报 `.shadow/lines 条目 5490 个`；实际目录只有 637 个文件（636 md + 1 tmp）。
+- 根因：`sweepLineTmp` 的 `total` 用 `listDir` 快照（清扫前）算 ⇒ 刚删掉 4853 个旧 tmp 后仍然把 5490 当"当前规模"报出来（637 + 4853 = 5490，正好对上）。同时把"条目"改成可复算的量纲"顶层文件数"。
+- 修法：`total = 快照文件数 - removed`（清扫后的真实文件数）；抽出通用 `sweepTmpFiles(fs, dir)`；注册时顺带清 `.shadow/indexes/*.tmp-*`（12-15 现场有 9 个 selfcheck.json.tmp-* 残骸，同一根因遗留）。
+- 断言：`capture-write-line.test.ts` 增加 `swept.total === 2`（3 个文件删 1 个后）。
 
 
 ## [3.2.2] — 2026-12-12

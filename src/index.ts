@@ -13,7 +13,7 @@ import { SignalStore } from "./engine/signals.js";
 import type { ReadDeps } from "./engine/read/types.js";
 import { lineLoadError, withLines } from "./engine/read/face.js";
 import { Capture } from "./engine/write/capture.js";
-import { forgetColdLines, sweepLineTmp } from "./engine/lines.js";
+import { forgetColdLines, sweepLineTmp, sweepTmpFiles } from "./engine/lines.js";
 import { buildSelfCheck, renderSelfCheckLine } from "./engine/selfcheck.js";
 import type { FsPort } from "./store/fs.js";
 import { HostFs } from "./store/host-fs.js";
@@ -211,6 +211,13 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
           // 2026-12-15 的一次读数把它写成"条目 5490 个"，事后无法复算（当时量纲不明）——
           // 现在的量纲写进文案，下次谁看都能对上数。
           signals.note("lines", "DIR_BLOAT", `.shadow/lines 顶层文件 ${swept.total} 个（阈值 2000）`, "目录过大时每次 flush 都会变慢；检查是否有 .tmp 残骸或点文件误写进该目录。");
+        }
+        // `.shadow/indexes/` 的写临时文件残骸（selfcheck.json.tmp-*，writeTextAtomic 失败时遗留）。
+        // 2026-12-15 实测：9 个这类残骸（`writeTextAtomic` 的 rename 失败回退直写时 unlink 被宿主拒）。
+        // 根因已修（HostFs 带 policy），这里按同样的"只删够旧的"纪律收尾，避免任何未来回退又单调增长。
+        const sweptIdx = await sweepTmpFiles(fsPort, `${key}/.shadow/indexes`);
+        if (sweptIdx.removed) {
+          signals.note("indexes", "TMP_SWEPT", `清扫 .shadow/indexes 残骸 ${sweptIdx.removed} 个（*.tmp-*）`, "历史写入失败的遗留；若仍出现说明宿主删除/改名仍在失败。");
         }
       } catch {
         /* 清扫失败不影响自注册 */
@@ -614,7 +621,6 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
     void flushInjections().finally(() => capture.flushAll()).finally(() => capture.cleanup());
   };
 }
-
 
 
 
