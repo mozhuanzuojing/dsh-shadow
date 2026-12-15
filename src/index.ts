@@ -207,7 +207,10 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
         const swept = await sweepLineTmp(fsPort, key);
         if (swept.removed) signals.note("lines", "TMP_SWEPT", `清扫写线残骸 ${swept.removed} 个（.shadow/lines/*.tmp-*）`, "这是历史写入失败的遗留，已删除；若仍持续出现说明宿主 rename 仍在失败。");
         if (swept.total > 2000) {
-          signals.note("lines", "DIR_BLOAT", `.shadow/lines 条目 ${swept.total} 个`, "目录过大时每次 flush 都会变慢；检查是否有 .tmp 残骸或点文件误写进该目录。");
+          // 口径说清楚：这里数的是 `.shadow/lines` **顶层文件数**（不是目录项、不是索引条目）。
+          // 2026-12-15 的一次读数把它写成"条目 5490 个"，事后无法复算（当时量纲不明）——
+          // 现在的量纲写进文案，下次谁看都能对上数。
+          signals.note("lines", "DIR_BLOAT", `.shadow/lines 顶层文件 ${swept.total} 个（阈值 2000）`, "目录过大时每次 flush 都会变慢；检查是否有 .tmp 残骸或点文件误写进该目录。");
         }
       } catch {
         /* 清扫失败不影响自注册 */

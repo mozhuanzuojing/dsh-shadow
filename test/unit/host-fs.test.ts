@@ -133,7 +133,39 @@ import { HostFs } from "../../dist/store/host-fs.js";
   if (!half.ok) assert.match(half.error.message, /保留源/);
 }
 
+// 7) sandboxPolicy 必须按契约位置转发：moveFile 第 5 参、deleteFile 第 4 参。
+// 2026-12-15 实测漏传的后果：写入带 policy（允许）、删除没带（宿主用默认策略 ⇒ 工作区外 EACCES），
+// 于是每次自注册都在 ~/.dsh-shadow/roots 留一个 .tmp，日志写"已复制但删除源失败（无权访问）"。
+{
+  const policy = { mode: "danger-full-access", workspaceRoot: "D:/project/dsh1" };
+  const seen: any[][] = [];
+  const raw = {
+    resolve: async (p: string) => ({ displayPath: p }),
+    readText: async () => "",
+    writeText: async () => ({ size: 0 }),
+    listDir: async () => [],
+    moveFile: async (...args: any[]) => {
+      seen.push(args);
+      return { sourceBefore: null, destination: {}, sourceDeleted: true };
+    },
+    deleteFile: async (...args: any[]) => {
+      seen.push(args);
+      return { before: "" };
+    },
+  };
+  const fs = new HostFs(raw, policy);
+  const moved = await fs.rename("/a", "/b");
+  assert.equal(moved.ok, true);
+  assert.equal(seen[0].length >= 5, true, "moveFile 必须收到 5 个参数（options/signal/policy）");
+  assert.deepEqual(seen[0][4], policy, "moveFile 第 5 参必须是 sandboxPolicy（漏传 ⇒ 删源被默认策略拒绝）");
+
+  const removed = await fs.unlink("/a");
+  assert.equal(removed.ok, true);
+  assert.equal(seen[1].length >= 4, true, "deleteFile 必须收到 4 个参数（expected/signal/policy）");
+  assert.deepEqual(seen[1][3], policy, "deleteFile 第 4 参必须是 sandboxPolicy（漏传 ⇒ 工作区外删不掉）");
+}
+
 console.log(
   "✔ host-fs：未就绪 UNAVAILABLE、stat=undefined→NOT_FOUND、惰性就绪、无 rename 时 copy+verify+unlink、" +
-    "0.3.x moveFile/deleteFile 契约、部分成功不报成功",
+    "0.3.x moveFile/deleteFile 契约、部分成功不报成功、sandboxPolicy 位置正确",
 );

@@ -217,10 +217,15 @@ export const upsertRegistryEntry = async (
   const wrote = await writeEntryFile(deps, next);
   if (!wrote.ok) return wrote;
 
+  // 顺手收掉账本目录里的 .tmp 残骸（根因已修：HostFs 现在给 deleteFile/moveFile 带 sandboxPolicy；
+  // 这一层是"宿主策略再变也不至于单调增长"的兜底）。best-effort，不影响注册结果。
+  await pruneRegistryTmp(deps);
+
   // 旧布局一次性收口：`roots/` 已经有内容后，把 `registry.json` 改名留证，避免每次读都重复「迁入」提示。
   const legacy = await deps.fs.readText(registryPath(deps.home));
   if (legacy.ok) {
-    await deps.fs.rename(registryPath(deps.home), `${registryPath(deps.home)}.migrated-${Date.now()}`);
+    // 只用墙钟生成**唯一的留证文件名**（不参与任何 TTL/排序判定）；注入时钟会让两个进程撞名。
+    await deps.fs.rename(registryPath(deps.home), `${registryPath(deps.home)}.migrated-${Date.now()}`); // wall-clock-ok: 文件名唯一性
   }
 
   // 有界：只在「明显超限」时才扫一遍（每次注册都数一遍没必要，但超限了必须收）。
@@ -234,6 +239,43 @@ export const upsertRegistryEntry = async (
     }
   }
   return ok(next);
+};
+
+/**
+ * 清掉账本目录里的 `*.tmp` 残骸（写临时文件后没删干净的那些）。
+ *
+ * 为什么还要这一层：2026-12-15 实测到"能写不能删"的不对称（`writeText` 带 sandboxPolicy、
+ * `deleteFile` 漏传 ⇒ 宿主按默认策略拒绝删工作区外的文件），每条自注册在 `~/.dsh-shadow/roots`
+ * 留一个 `.tmp`。**已经修了根因**（HostFs 现在两处都带 policy），但残骸不能再靠"下次记得清"：
+ * 宿主策略/契约还会变，而残骸只会单调增长。这里只在注册节流窗口内扫一次（listDir 一遍），
+ * 只删够旧的（默认 1h），新鲜的不动（它可能正是别的进程正在写的临时文件）。
+ * @returns 删除/保留计数；`listDir` 失败时全 0（best-effort，不抛）
+ */
+export const pruneRegistryTmp = async (
+  deps: RegistryDeps,
+  opts: { maxAgeMs?: number; nowMs?: number } = {},
+): Promise<{ removed: number; kept: number; errors: number }> => {
+  const maxAge = Math.max(60_000, Number(opts.maxAgeMs ?? 3_600_000));
+  const nowMs = Number(opts.nowMs ?? Date.now()); // wall-clock-ok: 文件 mtime 是墙钟，比较必须同源
+  let removed = 0;
+  let kept = 0;
+  let errors = 0;
+  const listed = await deps.fs.listDir(registryRootsDir(deps.home));
+  if (!listed.ok) return { removed, kept, errors };
+  for (const f of listed.value) {
+    if (f.type !== "file" || !f.name.endsWith(".tmp")) continue;
+    const p = `${registryRootsDir(deps.home)}/${f.name}`;
+    const st = await deps.fs.stat(p);
+    const mtime = st.ok ? Number(st.value.mtimeMs) : NaN;
+    if (!Number.isFinite(mtime) || nowMs - mtime < maxAge) {
+      kept += 1;
+      continue;
+    }
+    const del = await deps.fs.unlink(p);
+    if (del.ok) removed += 1;
+    else errors += 1;
+  }
+  return { removed, kept, errors };
 };
 
 /**
@@ -260,6 +302,5 @@ export const markScanned = async (deps: RegistryDeps): Promise<void> => {
   const now = (deps.now?.() ?? new Date()).toISOString();
   await deps.fs.writeText(registryMetaPath(deps.home), `${JSON.stringify({ version: REGISTRY_VERSION, lastScanAt: now }, null, 2)}\n`);
 };
-
 
 

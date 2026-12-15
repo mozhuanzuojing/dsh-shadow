@@ -13,6 +13,15 @@
 - 依据：0.3.0-rc.1、rc.2 两份升级指南只动 Computer use（`cua-bundle-retired`：`@deepseek-ai/dsh-cua-bundle` 及其导出配置移除；`cua-native-cleanup`：CUA 包目录迁移导致 `make clean` 中止），与本插件零接触（本仓 `cua` 字样仅在文档/索引里）。
 - 同批：`dsh-remote-wsl` 同步抬到 `>=0.3.0-rc.2`（0.12.7）；`dsh-kit` 不在此工作区，若也维护需另行同步（保持三插件同一兼容基线）。
 
+**修：宿主 fs 调用的 `sandboxPolicy` 漏传（"能写不能删"，ADR-0048）**
+- 症状（rc.2 实测）：`read_shadow(shadow-manifest)` 报 `registry 自注册失败：已复制但删除源失败（无权访问）` + `selfcheck fail · 临时文件回收失败 7 次`；`~/.dsh-shadow/roots` 里 6 个 `.tmp` 与同名 `.json` 内容/mtime 一致。
+- 根因：契约里 `deleteFile(target, expected?, signal?, sandboxPolicy?)` 是**第 4 参**、`moveFile(source, destination, options, signal?, sandboxPolicy?)` 是**第 5 参**；`HostFs` 这两处都没传（而 `writeText`/`appendText` 一直传）⇒ 写被允许、删/移按宿主默认策略（工作区围栏）拒绝 ⇒ 工作区外的用户级账本删不掉。
+- 修法：`src/store/host-fs.ts` 两处按契约位置补 `this.policy`；读侧（`readText`/`stat`/`listDir`）契约无 policy 参数，保持原样。
+- 兜底：新增 `pruneRegistryTmp()`——每次注册成功后清账本目录里 **超过 1h 的 `*.tmp`**（新鲜的不动、`.json` 不动、删不掉计数不抛）。
+- 断言：`test/unit/host-fs.test.ts` 钉住 policy 的第 4/5 参位置；`test/unit/registry-prune.test.ts` 钉住"只删过期 .tmp"。
+- 现场清理：已删除历史 6 个 `.tmp` 与 lines 的 1 个写线残骸（清理前 `.tmp=6` → 后 `0`，账本 11 条完好）。
+
+
 ## [3.2.2] — 2026-12-12
 
 **兼容下限抬升：DSH ≥ 0.3.0-rc.1**

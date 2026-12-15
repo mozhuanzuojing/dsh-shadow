@@ -180,7 +180,10 @@ export class HostFs implements FsPort {
       try {
         const a = await this.target(from);
         const b = await this.target(to);
-        const u = unwrap<any>(await raw.moveFile(a, b, {}), `${from} → ${to}`);
+        // sandboxPolicy 是**第 5 参**（契约：moveFile(source, destination, options, signal?, sandboxPolicy?)）。
+        // 2026-12-15 实测漏传的后果：写目标成功、删源被宿主按**默认策略**拒绝 ⇒ 每条 self-register
+        // 都在 ~/.dsh-shadow/roots 留一个 .tmp（"已复制但删除源失败（无权访问）"）。
+        const u = unwrap<any>(await raw.moveFile(a, b, {}, undefined, this.policy), `${from} → ${to}`);
         if (u.ok) {
           const out = (u.value ?? {}) as { sourceDeleted?: boolean; sourceFailure?: { message?: string } };
           if (out.sourceDeleted === false) {
@@ -239,7 +242,10 @@ export class HostFs implements FsPort {
         return unwrap<void>(await raw.unlink(await this.target(p)), p);
       }
       if (raw && typeof raw.deleteFile === "function") {
-        const u = unwrap<any>(await raw.deleteFile(await this.target(p)), p);
+        // 契约：deleteFile(target, expected?, signal?, sandboxPolicy?) —— policy 是**第 4 参**。
+        // 漏传 ⇒ 宿主用默认策略（工作区围栏）删工作区外的账本/根目录文件 → EACCES → "无权访问"。
+        // 写入（writeText/appendText）一直是带 policy 的，所以才会出现"能写不能删"这种不对称。
+        const u = unwrap<any>(await raw.deleteFile(await this.target(p), undefined, undefined, this.policy), p);
         return u.ok ? ok(undefined) : u;
       }
       return err("UNAVAILABLE", `宿主 fs 不支持 unlink/deleteFile：${p}`);
