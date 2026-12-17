@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+（无）
+
+## [3.3.0] — 2026-12-17
+
 **新增：`shadow_brief` 一次取全 + 冷启动简报（proposal v2 落地）**
 - 新工具 `shadow_brief(query, limit?, max_tokens?)`：一次返回本会话接力、相似过往段、代码定位（只读已有索引；未建索引显式“未就绪”，不 walk/不写索引/不跑 embedding）、路径证据缺口；不抢占旧 `read_shadow` 的 mode。
 - 新配置 `brief`（`maxChars` / `maxSimilar` / `prepareWaitMs` / `scope`，无 enabled 开关）：真正无前文的新会话首轮或 `compaction/end`（无 error）后的下一个 enter step，经 `agent/pre-step` 注入一次 user-role 冷启动简报；resume / side / fork / 子代理默认不注入。
@@ -634,6 +638,5 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
-
 
 
