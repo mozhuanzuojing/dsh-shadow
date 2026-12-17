@@ -24,6 +24,7 @@
 | `recall_shadow` | 2 | 内部 = `read_shadow({mode:"recovery"})` |
 | `shadow_query` | 3 | 跨类型 ShadowNode（带 evidence） |
 | `recall_similar` | 2 | 相似过往任务卡（当时请求/决策/结果/教训/来源），按相关+新近+重要性召回 |
+| `shadow_brief` | 3 | 一次取全：当前会话接力 + 相似过往段 + 代码定位（只读已有索引）+ 证据缺口；新会话首轮还有同源冷启动简报 |
 | `shadow_adjudicate` | 3 | 用户裁决：correct/withdraw/restore/pin/unpin/retain；全部追加源记录，旧记录不删除 |
 | `shadow_promote` | 7 | L0 全局记忆（跨工作区恒真）：准入=模型判断；护栏=禁正文路径/必须 verify/同 key 合并/200 条有界 |
 | `shadow_review` | 5 | L0 延迟评审：打分+**必填评语**；全低才剔除、2 高分锁定、低分可判不合理⇒通过 |
@@ -88,6 +89,8 @@ node tools/test.ts --heavy=1            # 重测试（embedding/migrate/plugin�
 
 耗时写入 `.test-timings.json`（已 gitignore），`--root`/`--timings` 可覆盖，便于 CI 分片与本地均衡。
 
+冷启动简报 / `shadow_brief` 读数：`node tools/brief-eval.ts --sessions-dir <会话日志目录>`（全用户回合口径；配对 A/B 加 `--control-dir` 与 `--treatment-dir`）。口径与边界见 [docs/v2/STATUS.md](./docs/v2/STATUS.md)。
+
 ## 维护 CLI（显式运行，不由插件自动调用）
 
 真实 DSH 的 `dsh-fs-local` 只暴露 read/write，没有 `unlink/rename`；插件不能绕过沙箱删除文件。需要物理清理时，由用户显式运行维护 CLI（**默认 dry-run**）：
@@ -137,8 +140,6 @@ node tools/archive-maintenance.ts --ws="D:/project/local-workbench" --apply --pu
 ## License
 
 MIT
-
-
 
 
 

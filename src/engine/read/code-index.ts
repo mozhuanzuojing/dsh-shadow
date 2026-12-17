@@ -268,6 +268,54 @@ export const searchCodeIndexed = async (
   return { ...stats, candidates: candidateIdx.length, returned: hits.length, text: head.join("\n"), indexChunks: chunks, root: file.root };
 };
 
+export interface CodeSnapshotHit {
+  rel: string;
+  start: number;
+  end: number;
+  kind: string;
+  name: string;
+  snippet: string;
+}
+
+export interface CodeSnapshotResult {
+  status: "ready" | "unbuilt";
+  builtAt?: string;
+  hits: CodeSnapshotHit[];
+}
+
+/**
+ * 只读代码快照：仅使用内存中或磁盘上已有索引；**不 walk、不写索引、不刷新**。
+ * 未建索引时返回 unbuilt（调用方必须显式披露，不能当 0 命中）。
+ */
+export const searchCodeSnapshot = async (
+  deps: { fs: FsPort; ws: string },
+  query: string,
+  limit = 3,
+): Promise<CodeSnapshotResult> => {
+  const q = String(query ?? "").trim();
+  if (!q) return { status: "ready", hits: [] };
+  const key = cacheKey(deps.ws);
+  let entry = cache.get(key);
+  if (!entry) {
+    const file = await readIndex(deps.fs, deps.ws);
+    if (!file) return { status: "unbuilt", hits: [] };
+    entry = { file, chunks: flatten(file), postings: new Map(), postingsRoot: "" };
+    cache.set(key, entry);
+  }
+  const docs = entry.chunks.map((c, i) => ({ id: String(i), text: `${c.rel}\n${c.text}` }));
+  const cap = Math.max(1, Math.min(8, Math.floor(Number(limit) || 3)));
+  const hits = bm25Rank(q, docs).slice(0, cap);
+  const terms = queryTerms(q);
+  return {
+    status: "ready",
+    builtAt: entry.file.builtAt,
+    hits: hits.map((h) => {
+      const c = entry!.chunks[Number(h.id)]!;
+      return { rel: c.rel, start: c.start, end: c.end, kind: c.kind, name: c.name, snippet: snippetFor(c.text, terms) };
+    }),
+  };
+};
+
 /** 从索引块直接取符号（AST 已存 kind/name），避免再跑一遍 tree-sitter。 */
 export const symbolHitsFromChunks = (
   chunks: IndexChunk[],

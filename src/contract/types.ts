@@ -229,6 +229,13 @@ export interface ShadowConfig {
   index?: { provider?: "sqlite" | "fs"; verify?: "token" | "full" };
   telemetry?: { queryLog?: boolean; hits?: boolean };
   autoRecall?: { limit?: number };
+  /** 冷启动简报 + shadow_brief（v2 方案）。不含 enabled 开关（ADR-0023）；只调预算/范围。 */
+  brief?: {
+    maxChars?: number;
+    maxSimilar?: number;
+    prepareWaitMs?: number;
+    scope?: "root" | "all";
+  };
   codeSearch?: {
     exclude?: string[];
     useGitignore?: boolean;

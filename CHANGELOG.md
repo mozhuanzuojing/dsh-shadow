@@ -4,7 +4,18 @@
 
 ## [Unreleased]
 
-（无）
+**新增：`shadow_brief` 一次取全 + 冷启动简报（proposal v2 落地）**
+- 新工具 `shadow_brief(query, limit?, max_tokens?)`：一次返回本会话接力、相似过往段、代码定位（只读已有索引；未建索引显式“未就绪”，不 walk/不写索引/不跑 embedding）、路径证据缺口；不抢占旧 `read_shadow` 的 mode。
+- 新配置 `brief`（`maxChars` / `maxSimilar` / `prepareWaitMs` / `scope`，无 enabled 开关）：真正无前文的新会话首轮或 `compaction/end`（无 error）后的下一个 enter step，经 `agent/pre-step` 注入一次 user-role 冷启动简报；resume / side / fork / 子代理默认不注入。
+- 预载走轻量只读 `atoms ∪ lines`（不经 `depsFactory`、不开 SQLite、不写注册表/selfcheck），后台执行，`agent/created` 不被 I/O 阻塞。
+- `lastUserBySession` 只接收 `source.kind==='user'`，防 runtime-context / latest-reminder / 自身简报污染旧 auto-recall；新会话首轮旧 auto-recall 整轮让位到 `turn/end`。
+- 简报按 `SegmentBrief`（线 / 连续段）切分，不再用 `goal || entry` 形成工作区大卡；复用 `computeForgetting`、`cleanRetrievalAtoms`、`supersededBy` 读面过滤。`shadow_brief` 不写 atoms、不调 LLM；路径 `✓` 只表示存在，决定/结果标“记录/模型自述”。
+- 测试：`test/unit/brief.test.ts`、`test/unit/code-snapshot.test.ts`、`test/e2e/brief.test.ts`、`test/failure/brief.test.ts`；schema/工具计数门更新（core 10 / 总 11，core schema 预算 7800）。
+
+**P2：独立 brief 遥测 + `brief-eval` + 真实 A/B**
+- 独立 `BriefTracker`（`src/engine/telemetry/brief.ts`）：与 ADR-0041 的 `InjectionSurface`/`consume` 完全分离；记录冷启动/压缩的 attempted / injected / skipped（原因）/ chars 与 `shadow_brief` 的 calls / ok / failed / chars；不记录 query 原文。落 `<ws>/.shadow/telemetry/brief-<date>.jsonl`，在 turn-stopping / session/flush / dispose 时汇总；写入使用会话 `sandboxPolicy` 的 fs（无 policy 的 `baseFs` 在真实桌面宿主会被拒写，e2e 增加行为级反向断言）。
+- `tools/brief-eval.ts` + 纯函数 `src/engine/brief/eval.ts`：解析真实 `session.v4.jsonl.zstd`，按带 `source.kind='user'` 的全用户回合重算 steps（assistant/message 次数）、toolCalls（tool/call，缺失回退内容块）、reasoningBlocks、`shadow_brief` 调用、brief 注入、旧 auto-recall 提示；单语料按是否注入分组并强制声明“观察性”；配对 A/B 按规范化 prompt 哈希配对，输出配对差、确定性 bootstrap 95% CI、符号检验；支持 `--first-turn` / `--cwd` / `--since` / `--until` / `--ws`（遥测合并）/ `--json`，不调用模型。
+- 测试：`test/unit/brief-telemetry.test.ts`、`test/unit/brief-eval.test.ts`、`test/e2e/brief-eval-cli.test.ts`；e2e brief 增加真实注入/跳过/工具调用的遥测落盘断言；不使用真实个人语料做夹具。
 
 ## [3.2.3] — 2026-12-15
 
@@ -623,9 +634,6 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
-
-
-
 
 
 

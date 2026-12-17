@@ -191,6 +191,14 @@
   `session/flush` 与 dispose 时**每会话一行**写 `<ws>/.shadow/telemetry/injections-<date>.jsonl`。
 - 读数：`node tools/injection-stats.ts <ws> [--json] [--days N]`；判据是**单会话 100+ 次注入 / 0 次主题读**（横幅化）。
 - 边界：只在 flush 落盘（崩溃丢本轮，可接受）；消费率低 ≠ 注入有害；`cross-section` 暂不计入。
+
+### 冷启动简报 + `shadow_brief`（2026-12-17）
+- 新工具 `shadow_brief(query, limit?, max_tokens?)`：一次返回当前会话接力、相似过往段、代码定位（只读已有索引；未建时明确“未就绪”）、证据与缺口。
+- 冷启动简报：新会话（`agent/created` source=startup、非 side/rewind/fork、无前文）首轮或 `compaction/end`（无 error）后的下一个 enter step，经 `agent/pre-step` 注入一次 user-role 消息；resume/side/fork/子代理默认不注入；新会话首轮旧 auto-recall 整轮让位。配置 `brief.maxChars/maxSimilar/prepareWaitMs/scope`，无 enabled 开关。
+- 独立 brief 遥测（不并入 ADR-0041 `InjectionSurface`）：`BriefTracker` 记冷启动/压缩的 attempted/injected/skipped（原因）/chars 与 `shadow_brief` 调用的 ok/failed/chars；落 `<ws>/.shadow/telemetry/brief-<date>.jsonl`，turn-stopping / session/flush / dispose 时汇总。**写入使用会话 `sandboxPolicy` 的 fs**（无 policy 的 `baseFs` 在真实桌面宿主被拒写；e2e 用 policy-enforcing fake fs 做反向断言）。
+- 读数：`node tools/brief-eval.ts --sessions-dir <...> [--first-turn] [--ws <ws>] [--json]`（单语料观察）；配对 A/B 用 `--control-dir <旧版日志目录> --treatment-dir <新版日志目录>`（按规范化 user prompt 哈希配对，输出 steps 差的 bootstrap 95% CI 与符号检验）。`steps`=assistant/message 次数，只统计带 `source.kind='user'` 的回合；不使用模型评审。
+- 真实 A/B pilot（2026-12-17，DSH 0.3.0-rc.3 headless，同一 magpie `workbuddy/deepseek-v4.1-flash`；control=git HEAD v3.2.3，treatment=当前工作树；4 个单轮记忆问答、每 arm 4 个新 session、657 行/9.5MB `.shadow/lines` 真实语料）：steps 均值 9.75 → 2.5（-74.4%，配对均值差 -7.25、中位 -6.5，bootstrap 95% CI [-11.25, -4]，4/4 fewer，符号检验 p=0.125）；tools/turn 13.75 → 2.75。**护栏未过**：人工检查 treatment 3/4 正确 vs control 3/4；treatment T4 输出是 9006 字 `<analysis>` 上下文总结而非最终回答。**默认配置前置发现**：`brief.prepareWaitMs=500` 在该 657 行真实语料上 `not_ready` 跳过；treatment 改用文档允许的 2000ms 后 4/4 注入。结论只能写“pilot 步数信号值得继续，样本 n=4、质量未过、不可宣称有效/减半”。报告：`D:\project\dsh1\_reports\brief-ab-2026-12-17.md`（JSON 同目录）。
+- 真实语料单口径基线（2026-12-15..16 的 dsh1 历史日志，排除进行中会话）：36 个用户回合/3 sessions，steps 均值 28.19、中位 20、p90 64，tools/turn 29.39，auto-recall hint 回合 30，completion 88.9%；无 brief 注入（说明线上尚未加载新版或未重建）。这只是基线，不是 A/B 的 control。
 ## 关键数字（可重放）
 
 ```powershell
@@ -213,8 +221,5 @@ node test/parity/topic.test.ts
 - DB-first 默认按**文件名集合**判断新鲜度；原地改已有 atom 内容用 `index.verify:"full"`（size/mtime）或删 SQLite 重建。
 - 读路径会写 telemetry（query-log/hits，默认开；`telemetry.*` 可关）；atoms 与 curated source 不改。
 - 合成 oracle 的 topic 排序有 3 条已知偏差（q02/q07/q10），见 PARITY §4.3。
-
-
-
 
 

@@ -65,7 +65,7 @@ const normalizeMode = (req: ReadRequest): Outcome<string> => {
   );
 };
 
-const metaOf = (deps: ReadDeps, atoms: ParsedAtom[]): Map<string, AtomMeta> => {
+export const metaOf = (deps: ReadDeps, atoms: ParsedAtom[]): Map<string, AtomMeta> => {
   let base: Map<string, AtomMeta>;
   if (deps.meta) base = deps.meta;
   else if (!deps.index) base = new Map();
@@ -503,6 +503,5 @@ export const runRead = async (deps: ReadDeps, req: ReadRequest): Promise<Outcome
 };
 
 export const isRecallMode = (mode: string): boolean => RECALL_MODES.has(mode);
-
 
 

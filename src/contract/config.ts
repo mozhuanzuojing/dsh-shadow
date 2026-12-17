@@ -1,5 +1,5 @@
 /**
- * v2 contract — 配置（13 个顶层键；capture/forget/discovery 含子键）。
+ * v2 contract — 配置（14 个顶层键；capture/forget/discovery 含子键）。
  *
  * 原则：显式 0 保留（不写 `|| default`）；未知键在 normalize 时收集为 warnings，不静默。
  */
@@ -21,6 +21,12 @@ export interface NormalizedConfig {
   index: Required<NonNullable<ShadowConfig["index"]>>;
   telemetry: Required<NonNullable<ShadowConfig["telemetry"]>>;
   autoRecall: Required<NonNullable<ShadowConfig["autoRecall"]>>;
+  brief: {
+    maxChars: number;
+    maxSimilar: number;
+    prepareWaitMs: number;
+    scope: "root" | "all";
+  };
   codeSearch: Required<NonNullable<ShadowConfig["codeSearch"]>>;
   warnings: string[];
 }
@@ -98,7 +104,7 @@ export const normalizeConfig = (raw: ShadowConfig | undefined, warnings: string[
   const c = raw ?? {};
   const known = new Set([
     "shadowRoot", "projectRoot", "memoryRoots", "discovery", "capture", "recall", "retention", "forget",
-    "compact", "index", "telemetry", "autoRecall", "codeSearch",
+    "compact", "index", "telemetry", "autoRecall", "brief", "codeSearch",
   ]);
   for (const k of Object.keys(c as Record<string, unknown>)) {
     if (!known.has(k)) warnings.push(`未知配置键：${k}（v2 只认 ${[...known].join(" / ")}）`);
@@ -162,6 +168,12 @@ export const normalizeConfig = (raw: ShadowConfig | undefined, warnings: string[
     },
     autoRecall: {
       limit: Math.max(1, Math.min(5, numOr(c.autoRecall?.limit, 2))),
+    },
+    brief: {
+      maxChars: Math.max(400, Math.min(2400, numOr(c.brief?.maxChars, 1200))),
+      maxSimilar: Math.max(1, Math.min(3, numOr(c.brief?.maxSimilar, 1))),
+      prepareWaitMs: Math.max(0, Math.min(2000, numOr(c.brief?.prepareWaitMs, 500))),
+      scope: c.brief?.scope === "all" ? "all" : "root",
     },
     codeSearch: {
       exclude: Array.isArray(c.codeSearch?.exclude)
