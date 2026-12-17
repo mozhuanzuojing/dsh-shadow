@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+（无）
+
+## [3.3.1] — 2026-12-17
+
 **修复：brief 污染防护（2026-12-17）**
 - 来源：采集层 `extractMessage` 只接受 `source.kind` 为空或 `user` 的 `user/message`（runtime-context / agent-message / compact-checkpoint 等不再进「用户」面）；读侧 `domain/brief.ts` 仍按文本识别旧数据里的 `Agent … sent a message:` 信封，只有子代理消息的卡不再生成/排序/当接力。
 - 截断残片：`domain/text.ts` 新增 `isTruncationFragment` / `stripTruncationTail`；`parse.ts` 的 `addDecision` 与 `brief.ts` 的决策/摘要/结果/教训统一过滤「此处保留前 N 字）」等采集截断标记。
