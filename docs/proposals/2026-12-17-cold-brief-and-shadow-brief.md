@@ -1,12 +1,12 @@
 # 方案：冷启动简报 + `shadow_brief` 一次取全（v2 · 已按 review 修订）
 
-- 状态：**implemented v2（P0/P1/P2 已实现并发布 v3.3.1；review 修复与 A/B 复测见 docs/v2/STATUS.md）**
+- 状态：**implemented v2（P0/P1/P2 已实现，当前发布 v3.3.2，含 review 修复；A/B 复测见 docs/v2/STATUS.md）**
 - 日期：2026-12-17
-- 适用：dsh-shadow 3.3.1 · DSH 0.3.0-rc.3（本机实测；engines 下限仍是 rc.2）
+- 适用：dsh-shadow 3.3.2 · DSH 0.3.0-rc.3（本机实测；engines 下限仍是 rc.2）
 - 范围：上一轮建议的 **1（冷启动任务简报）** 与 **2（把多步检索合成一次）**
 - 不在范围：循环控制 / step budget / 重复工具调用治理（DSH 已有 `@deepseek-ai/dsh-repeat-tool-reminder`，本方案不重复造）
 - v2 修订：review 的阻断/高/中全部纳入——见文末“v2 修订对照”。
-- 实现落地：2026-12-17；已发布 v3.3.1（`159fd08`）；`npm run verify` 全绿。
+- 实现落地：2026-12-17；当前发布 v3.3.2；`npm run verify` 全绿。
 - P2 实测：首次 4 对 pilot steps 均值 -74.4%（CI [-11.25,-4]），但 n=4、treatment 3/4 正确且默认 500ms `not_ready`；污染修复后复测 **+22.2%（CI [-1.75,3.25]）**，未复现步数收益（详见 `docs/v2/STATUS.md` 与 `_reports/brief-ab*-2026-12-17.md`）。
 
 ## 1. 为什么做、能做到哪

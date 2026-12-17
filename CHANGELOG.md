@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+（无）
+
+## [3.3.2] — 2026-12-17
+
 **修复：v3.3.1 双轴 review 发现（2026-12-17）**
 - 规范门：README 恢复 ≤12KB（`docs-check` 预算 12500→12000，README 压回 11,997 字节）；`code-snapshot` 单测移到 `test/e2e/`（unit 层不再用 fs）。
 - 失败可见：`flushBriefTracker` 抽出并返回写失败项，组合根记 `brief.telemetry` Signal / debugLog；预载在本地有索引时用只读连接读 meta（不建库/不迁移/不写），与 runRead 的 archived/compacted/stale/pin 过滤同口径；索引存在但 meta 不可读时显式失败、不注入；`metaOf` 异常不再吞空；`lineErrors`/warnings 进入冷启动和工具输出。
