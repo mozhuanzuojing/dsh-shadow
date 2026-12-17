@@ -44,4 +44,4 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 
-console.log("✔ code snapshot：未建 unbuilt 不落盘 / 已建可查 / 不刷新不写索引");
+console.log("✔ e2e code snapshot：未建 unbuilt 不落盘 / 已建可查 / 不刷新不写索引 / 弱匹配过滤");

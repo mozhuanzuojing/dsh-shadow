@@ -4,7 +4,11 @@
 
 ## [Unreleased]
 
-（无）
+**修复：v3.3.1 双轴 review 发现（2026-12-17）**
+- 规范门：README 恢复 ≤12KB（`docs-check` 预算 12500→12000，README 压回 11,997 字节）；`code-snapshot` 单测移到 `test/e2e/`（unit 层不再用 fs）。
+- 失败可见：`flushBriefTracker` 抽出并返回写失败项，组合根记 `brief.telemetry` Signal / debugLog；预载在本地有索引时用只读连接读 meta（不建库/不迁移/不写），与 runRead 的 archived/compacted/stale/pin 过滤同口径；索引存在但 meta 不可读时显式失败、不注入；`metaOf` 异常不再吞空；`lineErrors`/warnings 进入冷启动和工具输出。
+- `shadow_brief`：记忆载入失败时按节降级（仍返回代码/证据，四节固定）；冷启动/工具渲染逐条装箱，超预算自报“已按预算/上限省略 N 项”；常见英文词不再当强标识符，连字符/下划线/驼峰/含数字标识符保留；弱匹配谓词抽到 `domain/bm25.ts` 共用。
+- 文档与测试：提案源码引用改符号名、同步发布状态与 capture 范围；`test/failure/brief.test.ts` 增加按节降级、meta 不可读、遥测失败可见断言；`test/unit/brief.test.ts` 增加强弱标识符、固定四节、告警可见、预算省略断言。`npm run verify` **110/110**。
 
 ## [3.3.1] — 2026-12-17
 

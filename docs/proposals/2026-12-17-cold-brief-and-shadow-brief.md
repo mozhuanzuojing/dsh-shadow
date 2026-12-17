@@ -1,13 +1,13 @@
 # 方案：冷启动简报 + `shadow_brief` 一次取全（v2 · 已按 review 修订）
 
-- 状态：**implemented v2（P0/P1/P2 已实现；A/B 仅 4 对 pilot，质量护栏未过，见 docs/v2/STATUS.md）**
+- 状态：**implemented v2（P0/P1/P2 已实现并发布 v3.3.1；review 修复与 A/B 复测见 docs/v2/STATUS.md）**
 - 日期：2026-12-17
-- 适用：dsh-shadow 3.2.3 · DSH 0.3.0-rc.3（本机实测；engines 下限仍是 rc.2，实现前需确认 rc.2 同契约或抬下限）
+- 适用：dsh-shadow 3.3.1 · DSH 0.3.0-rc.3（本机实测；engines 下限仍是 rc.2）
 - 范围：上一轮建议的 **1（冷启动任务简报）** 与 **2（把多步检索合成一次）**
 - 不在范围：循环控制 / step budget / 重复工具调用治理（DSH 已有 `@deepseek-ai/dsh-repeat-tool-reminder`，本方案不重复造）
 - v2 修订：review 的阻断/高/中全部纳入——见文末“v2 修订对照”。
-- 实现落地：2026-12-17；`npm run verify` 通过（最终数字以当轮输出为准；schema/layers/clock/fs/docs 门全绿）；未提交、未发布。
-- P2 实测：独立 brief 遥测 + `tools/brief-eval.ts` + 真实 headless 4 任务 × 2 arm pilot；steps 均值 -74.4%（CI [-11.25,-4]），但 n=4、treatment 3/4 正确（一个输出退化为上下文总结），且默认 500ms 在 657 行语料上预载 `not_ready`；结论“信号值得继续、未验证减半”。详见 `D:\project\dsh1\_reports\brief-ab-2026-12-17.md`。
+- 实现落地：2026-12-17；已发布 v3.3.1（`159fd08`）；`npm run verify` 全绿。
+- P2 实测：首次 4 对 pilot steps 均值 -74.4%（CI [-11.25,-4]），但 n=4、treatment 3/4 正确且默认 500ms `not_ready`；污染修复后复测 **+22.2%（CI [-1.75,3.25]）**，未复现步数收益（详见 `docs/v2/STATUS.md` 与 `_reports/brief-ab*-2026-12-17.md`）。
 
 ## 1. 为什么做、能做到哪
 
@@ -21,18 +21,18 @@
 
 现有 auto-recall 的三个结构性弱点：
 
-1. **首回合空窗**：`cardsBySession` 只在 `agent/turn-stopping` 刷新（`src/index.ts:391-441`）。新会话或重启后的第一轮没有卡片；最贵的两个回合（107、99 步）快照数都是 0。
-2. **任务卡太粗**：`buildLessonCards` 以 `goal || entry` 分组（`src/domain/lessons.ts:39-69`）。多数会话没有 goal，只有 entry（如 `dsh1`、`server-console`），于是整个工作区变成一张卡；状态还是词面启发式，常见 `abandoned`。这解释了昨日 `recall_shadow` 返回的“任务：server-console / 状态：abandoned”大杂烩。
-3. **只给标题 + 技能路径**：`buildAutoRecallHint` 只输出标题、日期、状态和 `SKILL.md` 指针（`src/domain/auto-recall.ts:14-23`）。模型要用上还得再发一次工具调用去读技能卡，反而多一个 step。
+1. **首回合空窗**：`cardsBySession` 只在 `agent/turn-stopping` 刷新。新会话或重启后的第一轮没有卡片；最贵的两个回合（107、99 步）快照数都是 0。
+2. **任务卡太粗**：`buildLessonCards` 以 `goal || entry` 分组。多数会话没有 goal，只有 entry（如 `dsh1`、`server-console`），于是整个工作区变成一张卡；状态还是词面启发式，常见 `abandoned`。这解释了昨日 `recall_shadow` 返回的“任务：server-console / 状态：abandoned”大杂烩。
+3. **只给标题 + 技能路径**：`buildAutoRecallHint` 只输出标题、日期、状态和 `SKILL.md` 指针。模型要用上还得再发一次工具调用去读技能卡，反而多一个 step。
 
-另有现有 bug：`lastUserBySession` 监听**所有** `user/message` 事件（`src/index.ts:377-389`），runtime-context 快照、时间提醒、工具通知都会被当作“最后一句用户消息”。本方案的新简报也是 user-role 消息；因此必须在本方案内把该监听收紧为只认 `source.kind === "user"`，否则旧 auto-recall 会把 1200 字简报当作 query。
+另有现有 bug：`lastUserBySession` 监听**所有** `user/message` 事件，runtime-context 快照、时间提醒、工具通知都会被当作“最后一句用户消息”。本方案的新简报也是 user-role 消息；因此必须在本方案内把该监听收紧为只认 `source.kind === "user"`，否则旧 auto-recall 会把 1200 字简报当作 query。
 
 ### 可利用的 DSH 契约（已核对安装版本源码）
 
-- `agent/created`：mode=serial，注册方 `await` 完成后才释放排队工作（`@deepseek-ai/dsh-agent@0.3.0-rc.3 src/index.ts:198-238,619-641`；`SessionStartSource = 'startup'|'resume'|'clear'|'compact'` 见 `src/runtime-types.ts:152`）。**但安装版 `dsh-agent-loop` 实际只发 `startup` 和 `resume`**（`src/index.ts:507,540,611`）；`clear`/`compact` 从未构造，不能用作触发。`startup` 还包含 `createFromData(mode:'create')` 创建的 **side/rewind fork 与导入会话**（例如 `dsh-api-session-controller/src/commands.ts:303-317`），它们带完整前文。
-- `agent/pre-step`：waterfall，入参含 `agent/messages/turn/step/signal/modelSelection`，返回 `{kind:'reject'}` 或 `{kind:'enter', messages}`（`@deepseek-ai/dsh-agent src/runtime-types.ts:291`）。可以在 `await next()` 后插入一条持久的 user-role 消息（DSH 自带 `latest-reminder`、`agent-instructions` 就是这么做的）。自动压缩可能发生在回合中间，此时下一步的 `step > 1`。
-- `session/event`：会收到 `compaction/end`（含 `error?: string`；无 error 才表示成功）等事件（`@deepseek-ai/dsh-compaction/src/types.ts:34-72`）。这是压缩后重新 arm 的可靠入口；`/compact` 走同一 agent 原地压缩，不重发 `agent/created`。
-- `systemPrompt.context` 的 `text` 每一步 `assemble()` 同步调用；runtime-context 只在内容变化时落成快照（`@deepseek-ai/dsh-system-prompt src/index.ts:595-604,696-805`；`@deepseek-ai/dsh-agent-loop src/runtime-context.ts:69-92`）。它由 `assemble` 先调、`agent/pre-step` 后到；`turn-stopping` 在取消/异常路径不保证触发。
+- `agent/created`：mode=serial，注册方 `await` 完成后才释放排队工作（`@deepseek-ai/dsh-agent@0.3.0-rc.3` 的 `agent/created` 发射点；`SessionStartSource` 类型）。**但安装版 `dsh-agent-loop` 实际只发 `startup` 和 `resume`**；`clear`/`compact` 从未构造，不能用作触发。`startup` 还包含 `createFromData(mode:'create')` 创建的 **side/rewind fork 与导入会话**（`SessionController` 的 `fork` 命令），它们带完整前文。
+- `agent/pre-step`：waterfall，入参含 `agent/messages/turn/step/signal/modelSelection`，返回 `{kind:'reject'}` 或 `{kind:'enter', messages}`（`@deepseek-ai/dsh-agent` 的 `runtime-types`）。可以在 `await next()` 后插入一条持久的 user-role 消息（DSH 自带 `latest-reminder`、`agent-instructions` 就是这么做的）。自动压缩可能发生在回合中间，此时下一步的 `step > 1`。
+- `session/event`：会收到 `compaction/end`（含 `error?: string`；无 error 才表示成功）等事件（`@deepseek-ai/dsh-compaction` 的 `compaction/end`）。这是压缩后重新 arm 的可靠入口；`/compact` 走同一 agent 原地压缩，不重发 `agent/created`。
+- `systemPrompt.context` 的 `text` 每一步 `assemble()` 同步调用；runtime-context 只在内容变化时落成快照（`@deepseek-ai/dsh-system-prompt` 的 `context` 组装与 `@deepseek-ai/dsh-agent-loop` 的 `RuntimeContextProjection`）。它由 `assemble` 先调、`agent/pre-step` 后到；`turn-stopping` 在取消/异常路径不保证触发。
 - `agent-loop` 配置只有 `maxParallelToolCalls`（默认 10），没有 `maxSteps`。
 - 手写 user-role 消息：DSH 对未知 `source.kind` 的 live validation 接受；UI 按 context 行 + kind 标签展示，不冒充用户气泡。但发送前仍要自测。直接写 `{role:"user", id:randomUUID(), content:[{type:"text", ...}], source:{kind:"dsh-shadow-brief", form:"notice", summary}}` 与 `createUserMessage` 形状一致；不新增 `@deepseek-ai/dsh-llm` 运行时依赖。
 
@@ -88,7 +88,7 @@ interface SegmentBrief {
 }
 ```
 
-**读面门槛（必须与 runRead 共用）**：先应用 `computeForgetting` + `cleanRetrievalAtoms` + `supersededBy`/冲突核验等等价过滤（`src/engine/read/route.ts:421-448`），再切段。**不能从原始 `loadAtoms` 直接出简报**，否则会复活遗忘/被取代/被纠正的旧内容。建议从 `runRead` 抽出 `prepareActiveFace()` 供二者共用，并测“遗忘/替代/纠正后简报不出现”。
+**读面门槛（必须与 runRead 共用）**：先应用 `computeForgetting` + `cleanRetrievalAtoms` + `supersededBy`/冲突核验等等价过滤（见 `runRead` 的 forget/clean/supersede 流程），再切段。**不能从原始 `loadAtoms` 直接出简报**，否则会复活遗忘/被取代/被纠正的旧内容。建议从 `runRead` 抽出 `prepareActiveFace()` 供二者共用，并测“遗忘/替代/纠正后简报不出现”。预载时若本地已有索引，用只读连接读取 `meta`，不建库/不迁移；索引存在但读不到 meta 时不注入。
 
 **切分规则（核心修正）**：优先按原子 `rel` 的线文件（`...lines/<file>.md#seq` 取 `#` 前部分）分组；旧 `atoms` 按 `agent || entry` + 时间间隔 `compact.gapMinutes`（默认 60 分钟）切段。**不再用 `goal || entry`**。每段一张卡，标题取首条用户请求；段内时间最新的点决定 `lastSummary`/结果。状态只作标签且标“启发式”。注意：长连续线仍可能包含多个主题，标题可能是“继续”“全部修”这类续接词——这是 v1 的已知局限，硬上限下仍可按决定/结果检索正文。
 
@@ -193,7 +193,7 @@ shadow_brief({
 
 - 不改 `read_shadow` 的 mode 枚举；新增一个独立工具，注册进 `makeCoreTools`。
 - 工具描述明确：“**一次返回**：①当前会话接力 ②最相关过往段 ③代码定位（文件:行/符号/片段）④证据状态与缺口；要深入某一条再用 recall_shadow / read_shadow / search_code。”
-- **同时更新系统提示**（`src/index.ts:568-570` 的静态文本）：把 `shadow_brief` 写进入口指引——“开工/不确定先看什么时，先调一次 `shadow_brief(query)` 取记忆+代码定位；再按需细读 `recall_shadow` / `read_shadow` / `search_code`”。否则工具注册了模型也不会用（review 已提）。
+- **同时更新系统提示**（`src/index.ts` 的静态入口文本）：把 `shadow_brief` 写进入口指引——“开工/不确定先看什么时，先调一次 `shadow_brief(query)` 取记忆+代码定位；再按需细读 `recall_shadow` / `read_shadow` / `search_code`”。否则工具注册了模型也不会用（review 已提）。
 
 ### 6.2 一次执行里做什么（不让模型多轮）
 
@@ -270,11 +270,11 @@ brief:
 | `src/index.ts` | ① `agent/created` 仅资格判断+启动后台预载（不 await I/O）② `session/event` 处理 `compaction/end`（无 error）重新 arm ③ `agent/pre-step` 一次性注入（call next、新会话仅 step 1；压缩不限 step；真实 user 文本）④ 仅新会话冷启动轮让位旧 auto-recall，`turn/end`/`turn/start` 清状态（不靠 `turn-stopping`）⑤ **`lastUserBySession` 只接收 `source.kind==='user'`** ⑥ 系统提示提及 `shadow_brief` ⑦ `agent/disposed`/session dispose 清理 |
 | `src/engine/telemetry/brief.ts`（新） | 独立 brief 统计（attempted/injected/skipped reason/chars/tool chars）；**不改** `InjectionSurface`/`consume` 语义（ADR-0041） |
 | `test/unit/brief.test.ts`（新） | 切段不按工作区；读面过滤（遗忘/取代不出现）；同会话“继续”给接力；空/弱匹配不注入；预算/去重/证据状态；`abandoned` 大卡不入自动简报 |
-| `test/e2e/plugin.test.ts` 等 | 现有 core 9 个（含 toolset）+ lab 1 = 10；加 `shadow_brief` 后 core 10 / 总 11；更新 `toolset-config.test.ts:44,55` 的 10→11；`schema.test.ts` 7200 预算按实测显式重定并写理由；覆盖 created 快速返回不阻塞、预载失败不抛、pre-step 只注入一次、reject 不消费/不泄漏、顺序在最后 user 后、压缩后下一 step（含 step>1）注入、resume/side/fork/subagent 不注入 |
+| `test/e2e/plugin.test.ts` 等 | 现有 core 9 个（含 toolset）+ lab 1 = 10；加 `shadow_brief` 后 core 10 / 总 11；更新 `toolset-config.test.ts` 的 10→11；`schema.test.ts` 7200 预算按实测显式重定并写理由；覆盖 created 快速返回不阻塞、预载失败不抛、pre-step 只注入一次、reject 不消费/不泄漏、顺序在最后 user 后、压缩后下一 step（含 step>1）注入、resume/side/fork/subagent 不注入 |
 | `test/failure/brief.test.ts`（新） | atoms 读失败/预载超时/代码索引未建/verify 不可用 → 对应节显式可见，不阻其他节；不把“全空=没有记忆” |
 | `tools/brief-eval.ts`（新，可选） | 读 DSH 会话日志，对“有/无注入”的输出全部 user 回合的 step/工具调用/token/耗时分布；给 A/B 用 |
 
-不改：`atoms/lines` 存储格式、capture、`recall_similar`、`read_shadow` 既有 mode、`search_code` 行为、技能物化、旧 auto-recall 卡片构造（除上述“本轮让位”状态与 `lastUserBySession` 过滤）。
+不改：`atoms/lines` 存储格式、`recall_similar`、`read_shadow` 既有 mode、`search_code` 行为、技能物化、旧 auto-recall 卡片构造（除上述“本轮让位”状态与 `lastUserBySession` 过滤）。capture 仅增加 `extractMessage` 对非 `user` 来源的过滤（brief 自回声/子代理信封防护），不采集 brief 内容。
 
 ## 8. 指标与验收
 
@@ -318,7 +318,7 @@ brief:
 | 预算失控/裁剪不透明 | 硬字符上限 + 每项 clip + 超限必自报；工具有 `max_tokens`；单条日志长文本先 clip |
 | 工具被当“更慢的 search_code” | 描述中明确“一次取全”；一次 `prepareActiveFace` + 只读已有索引；绝不 refresh/embedding/写索引 |
 | 工具注册导致现有门失败 | 更新工具数量/schema 预算断言（core 10，总 11；7200 显式重测），不无声抬高 |
-| 隐私/越权 | 只读当前工作区 `.shadow` 和已有代码索引；不自动加跨工作区；不上传；不扩 capture |
+| 隐私/越权 | 只读当前工作区 `.shadow` 和已有代码索引；不自动加跨工作区；不上传；capture 不存 brief，仅过滤非 `user` 来源 |
 | DSH 版本漂移 | 锁定实测 rc.3；验证 rc.2 是否具备同一 `agent/created`/`agent/pre-step`/`compaction/end` 契约，否则抬 `engines.dsh` 下限并写明 |
 | side/fork 重复注入 | 资格按“无前文”检查（origin、parentSession、既有 user/assistant），不只按 source；v1 对 startup 的 fork 默认跳过 |
 

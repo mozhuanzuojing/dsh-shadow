@@ -16,8 +16,9 @@ const hostMessage = (e: unknown): string => (e instanceof Error ? e.message : St
 
 const mapHostError = <T>(e: unknown, p: string): Outcome<T> => {
   const msg = hostMessage(e);
+  const code = (e as { code?: unknown } | null)?.code;
   if (/UNAVAILABLE:\s*fs 服务未就绪/.test(msg)) return err("UNAVAILABLE", "fs 服务未就绪", { path: p }, true);
-  if (/ENOENT|FS_NOT_FOUND|not found|no such file/i.test(msg)) return err("NOT_FOUND", `目标不存在：${p}`, { path: p });
+  if (code === "NOT_FOUND" || /ENOENT|FS_NOT_FOUND|not found|no such file|不存在/i.test(msg)) return err("NOT_FOUND", `目标不存在：${p}`, { path: p });
   if (/EACCES|EPERM|denied|permission/i.test(msg)) return err("PERMISSION", `无权访问：${p}`, { path: p });
   if (/BUSY|locked|stale version|CONFLICT/i.test(msg)) return err("BUSY", `文件忙/版本冲突：${p}`, { path: p }, true);
   return err("IO", `宿主 fs 失败：${p}（${msg}）`, { path: p }, true);

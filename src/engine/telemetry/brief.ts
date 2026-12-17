@@ -143,6 +143,42 @@ export const appendBriefSummary = async (fs: FsPort, summary: BriefSummary): Pro
   return fs.appendText(`${dir}/brief-${summary.date}.jsonl`, `${JSON.stringify(summary)}\n`);
 };
 
+export interface BriefFlushFailure {
+  session: string;
+  ws: string;
+  code: string;
+  message: string;
+}
+
+/**
+ * 取走并写入所有会话的 brief 汇总。失败不抛出、不阻塞会话，但必须返回给调用方
+ * （由组合根记成 Signal/debug），不能空 catch 静默吞掉。
+ */
+export const flushBriefTracker = async (
+  briefs: BriefTracker,
+  fsBySession: Map<string, FsPort>,
+  date: string,
+): Promise<BriefFlushFailure[]> => {
+  const failures: BriefFlushFailure[] = [];
+  for (const sid of briefs.sessions()) {
+    const sum = briefs.take(sid, date);
+    const fsPort = fsBySession.get(sid);
+    fsBySession.delete(sid);
+    if (!sum || !sum.ws) continue;
+    if (!fsPort) {
+      failures.push({ session: sid, ws: sum.ws, code: "NO_FS", message: "缺少会话 fs/policy，统计未写入" });
+      continue;
+    }
+    try {
+      const r = await appendBriefSummary(fsPort, sum);
+      if (!r.ok) failures.push({ session: sid, ws: sum.ws, code: r.error.code, message: r.error.message });
+    } catch (e) {
+      failures.push({ session: sid, ws: sum.ws, code: "EXCEPTION", message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return failures;
+};
+
 export const parseBriefLines = (texts: string[]): { rows: BriefSummary[]; bad: number } => {
   const rows: BriefSummary[] = [];
   let bad = 0;

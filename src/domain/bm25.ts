@@ -69,3 +69,32 @@ export const bm25Rank = (query: string, docs: Bm25Doc[], k1 = 1.2, b = 0.75): Bm
   hits.sort((a, b2) => b2.score - a.score || a.id.localeCompare(b2.id));
   return hits;
 };
+
+/**
+ * 「强 ASCII 标识符」判据（brief / 代码快照共用）：
+ * 保留原始大小写，只认带下划线、数字、驼峰或足够长的全小写标识符；
+ * 常见英文词（the / fix / and / return 等）不享受单命中通过门槛的待遇。
+ */
+export const strongAsciiTerms = (query: string): string[] => {
+  // 连字符/斜杠复合词（dsh-remote-wsl、kk-poi、src/foo）整体及其≥2字符的分段都算标识符；
+  // 普通英文单词（the / fix / and / return）不算。
+  const raw = String(query ?? "").match(/[A-Za-z0-9_]+(?:[-/][A-Za-z0-9_]+)*/g) ?? [];
+  const out = new Set<string>();
+  for (const token of raw) {
+    const compound = /[-/]/.test(token) && token.replace(/[-/]/g, "").length >= 3;
+    const shaped = /[_0-9]/.test(token) || /[a-z][A-Z]/.test(token) || /^[A-Z]/.test(token) || token.length >= 12;
+    if (!compound && !shaped) continue;
+    out.add(token.toLowerCase());
+    if (compound) {
+      for (const part of token.toLowerCase().split(/[-/]/)) if (part.length >= 2) out.add(part);
+    }
+  }
+  return [...out];
+};
+
+/** 命中数 ≥2，或命中一个强 ASCII 标识符，才算相关。 */
+export const isRelevantBm25Hit = (query: string, hit: Pick<Bm25Hit, "matched">, text: string): boolean => {
+  if (hit.matched >= 2) return true;
+  const lower = String(text ?? "").toLowerCase();
+  return strongAsciiTerms(query).some((t) => lower.includes(t));
+};

@@ -37,7 +37,7 @@ import { registerWorkspace } from "./engine/read/discover.js";
 import { cwdOf } from "./domain/session-cwd.js";
 import { readRegistry } from "./store/registry.js";
 import { InjectionTracker, appendInjectionSummary, type InjectionSurface } from "./engine/telemetry/injections.js";
-import { BriefTracker, appendBriefSummary } from "./engine/telemetry/brief.js";
+import { BriefTracker, flushBriefTracker } from "./engine/telemetry/brief.js";
 
 export const name = "dsh-shadow";
 export const inject: string[] = [];
@@ -290,18 +290,12 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
   // 这正是 ADR-0041 telemetry 在活跃工作区不落盘的原因之一）。按 session 暂存 policy-scoped fs。
   const briefFsBySession = new Map<string, FsPort>();
   const flushBriefs = async (): Promise<void> => {
-    for (const sid of briefs.sessions()) {
-      const date = systemClock.today();
-      const sum = briefs.take(sid, date);
-      const fsPort = briefFsBySession.get(sid);
-      briefFsBySession.delete(sid);
-      if (!sum || !sum.ws || !fsPort) continue;
-      try {
-        await appendBriefSummary(fsPort, sum);
-      } catch {
-        /* 统计写盘失败不阻塞会话 */
-      }
+    const failures = await flushBriefTracker(briefs, briefFsBySession, systemClock.today());
+    for (const f of failures) {
+      signals.note("brief.telemetry", f.code, `brief 遥测写入失败（session=${f.session}）：${f.message}`, "本次 brief 统计未落盘（不影响会话）；检查 .shadow/telemetry 权限/策略。");
+      debugLog(f.ws, `brief-telemetry failed session=${f.session} ${f.code}: ${f.message}`);
     }
+    if (!failures.length) signals.clear("brief.telemetry");
   };
   const noteBriefTool = (e: { sessionId: string; ws: string; ok: boolean; chars: number; fs?: FsPort }): void => {
     try {
@@ -652,6 +646,7 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
         mode,
         card,
         evidence,
+        warnings: snapshot.warnings ?? [],
         maxChars: config.brief.maxChars,
         omitted: stale,
       });

@@ -133,6 +133,34 @@ assert.ok(briefToolText.includes("当前会话接力") && briefToolText.includes
 assert.ok(briefToolText.includes("代码索引未就绪"), "索引未建必须显式披露");
 assert.ok(briefToolText.includes("✓ src/drag.ts"), "证据只标路径存在");
 
+// ---- review 修复：常见词不享受强标识符待遇；标识符形状才保留 ----
+const { strongAsciiTerms } = await import("../../dist/domain/bm25.js");
+assert.deepEqual(strongAsciiTerms("fix the and return"), [], "常见英文词不应当强标识符");
+assert.ok(strongAsciiTerms("authLabel").includes("authlabel"), "驼峰保留");
+assert.ok(strongAsciiTerms("shadow_brief").includes("shadow_brief"), "下划线保留");
+assert.ok(strongAsciiTerms("a3183bb").includes("a3183bb"), "含数字标识符保留");
+assert.ok(strongAsciiTerms("dsh-remote-wsl").includes("wsl"), "连字符项目名整体及分段保留");
+const fixCard = buildSegmentBriefs([mk({
+  rel: ".shadow/lines/2026-12-16--140000--fix.md#1",
+  name: "2026-12-16--140000--fix.md",
+  agent: "s-fix",
+  time: "140000",
+  user: "fix the build",
+  summary: "fix build done",
+  actions: ["我：fix build done"],
+})]);
+assert.equal(rankSegmentBriefs(fixCard, "fix", { limit: 2, minMatched: 2 }).length, 0, "常见单字 fix 不应单命中过门");
+
+// ---- review 修复：工具输出固定四节 + 预算省略自报 + 告警可见 ----
+const emptyTool = renderBriefTool({ query: "zzz", relay: null, similar: [], code: { status: "unbuilt" }, evidence: [], maxChars: 2000 });
+for (const h of ["## 1. 当前会话接力", "## 2. 相似过往段", "## 3. 代码定位", "## 4. 证据与缺口"]) assert.ok(emptyTool.includes(h), `固定节缺失：${h}`);
+const warned = renderBriefTool({ query: "alpha", relay: null, similar: [], code: { status: "unbuilt" }, evidence: [], warnings: ["线读取告警：坏行"], maxChars: 2000 });
+assert.ok(warned.includes("⚠ 线读取告警：坏行"), "线解析告警必须出现在输出里");
+const manySimilar = Array.from({ length: 8 }, (_, i) => ({ card: s1Cards[0]!, score: 8 - i, matched: 3, strong: true }));
+const tight = renderBriefTool({ query: "拖拽", relay: s1Cards[0]!, similar: manySimilar, code: { status: "unbuilt" }, evidence: [], maxChars: 1200 });
+assert.ok(tight.length <= 1200, `maxChars 约束失效：${tight.length}`);
+assert.match(tight, /已(按预算\/上限)?省略 \d+ 项|已省略部分内容/, "预算丢项必须自报数量，不能静默");
+
 // 配置：默认/钳制；无 enabled 开关
 const c = normalizeConfig({});
 assert.equal(c.brief.maxChars, 1200);

@@ -23,7 +23,7 @@ if (missing.length) {
 }
 
 const budget: Record<string, number> = {
-  "README.md": 12_500,
+  "README.md": 12_000,
   "docs/adr/README.md": 8_000,
   "docs/v2/ARCHITECTURE.md": 30_000,
   "docs/v2/CONTRACT.md": 30_000,

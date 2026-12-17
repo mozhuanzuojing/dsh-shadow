@@ -11,7 +11,7 @@
 
 import { createHash } from "node:crypto";
 import { astChunks } from "./ast-chunk.js";
-import { bm25Rank, searchTerms } from "../../domain/bm25.js";
+import { bm25Rank, isRelevantBm25Hit } from "../../domain/bm25.js";
 import { queryTerms, termTrigrams, trigramsOf } from "../../domain/trigram.js";
 import { languageFor } from "./symbols.js";
 import { walkCodeFiles } from "./walk.js";
@@ -305,14 +305,8 @@ export const searchCodeSnapshot = async (
   const docs = entry.chunks.map((c, i) => ({ id: String(i), text: `${c.rel}\n${c.text}` }));
   const cap = Math.max(1, Math.min(8, Math.floor(Number(limit) || 3)));
   const terms = queryTerms(q);
-  // 单命中一个常见词不是定位：至少命中 2 个 term，或命中一个强 ASCII 标识符（如函数名/专名）。
-  const asciiStrong = Array.from(new Set(searchTerms(q))).filter((t) => /^[a-z0-9_]{3,}$/.test(t));
-  const hits = bm25Rank(q, docs).filter((h) => {
-    if (h.matched >= 2) return true;
-    if (!asciiStrong.length) return false;
-    const text = docs[Number(h.id)]!.text.toLowerCase();
-    return asciiStrong.some((t) => text.includes(t));
-  }).slice(0, cap);
+  // 与卡片匹配共用同一谓词：≥2 个 term，或一个强标识符（见 domain/bm25.ts）。
+  const hits = bm25Rank(q, docs).filter((h) => isRelevantBm25Hit(q, h, docs[Number(h.id)]!.text)).slice(0, cap);
   return {
     status: "ready",
     builtAt: entry.file.builtAt,

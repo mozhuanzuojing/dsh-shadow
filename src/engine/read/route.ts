@@ -77,7 +77,11 @@ export const metaOf = (deps: ReadDeps, atoms: ParsedAtom[]): Map<string, AtomMet
       base = new Map();
     }
   }
-  // 置顶是用户 Source 记录（> 置顶：/ > 取消置顶：），不是派生 meta；读时叠加。
+  return applyPinState(base, atoms);
+};
+
+/** 置顶是用户 Source 记录（> 置顶：/ > 取消置顶：），不是派生 meta；读时叠加。先合并再判 lifecycle。 */
+export const applyPinState = (base: Map<string, AtomMeta>, atoms: ParsedAtom[]): Map<string, AtomMeta> => {
   const pins = pinStateBySource(atoms);
   if (!pins.size) return base;
   const out = new Map(base);
@@ -503,5 +507,4 @@ export const runRead = async (deps: ReadDeps, req: ReadRequest): Promise<Outcome
 };
 
 export const isRecallMode = (mode: string): boolean => RECALL_MODES.has(mode);
-
 

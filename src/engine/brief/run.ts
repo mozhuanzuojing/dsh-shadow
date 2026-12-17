@@ -67,19 +67,28 @@ export const runBriefTool = async (deps: ReadDeps, req: BriefToolRequest): Promi
   const query = String(req.query ?? "").trim();
   if (!query) return err("INVALID", "shadow_brief 需要 query（当前任务一句话/标识符）。");
   const snap = await loadBriefSnapshotFromDeps(deps);
-  if (!snap.ok) return snap;
-  const cards = snap.value.cards;
   const sessionId = String(req.sessionId ?? "");
   const limit = Math.max(1, Math.min(5, Number(req.limit ?? 2) || 2));
+  const warnings: string[] = [];
+  let cards: ReturnType<typeof buildSegmentBriefs> = [];
+  let relay: SegmentBrief | null = null;
+  if (snap.ok) {
+    cards = snap.value.cards;
+    warnings.push(...snap.value.warnings);
   // 接力只看「已有助手输出/动作」的点：当前轮刚采集、尚无回复的用户点不能当历史回显。
-  const relay = sessionId
-    ? mostRecentSegment(buildSegmentBriefs(settledAtoms(snap.value.atoms), deps.config.compact.gapMinutes), sessionId)
-    : null;
-  const similar = rankSegmentBriefs(cards, query, {
-    limit,
-    minMatched: 2,
-    excludeSessionId: sessionId || undefined,
-  });
+    relay = sessionId
+      ? mostRecentSegment(buildSegmentBriefs(settledAtoms(snap.value.atoms), deps.config.compact.gapMinutes), sessionId)
+      : null;
+  } else {
+    warnings.push(`记忆读取失败（${snap.error.code}）：${snap.error.message}；第 1/2 节不可用，代码/证据仍返回`);
+  }
+  const similar = snap.ok
+    ? rankSegmentBriefs(cards, query, {
+      limit,
+      minMatched: 2,
+      excludeSessionId: sessionId || undefined,
+    })
+    : [];
   const evidence = await verifyBriefPaths(deps.fs, deps.ws, cardEvidencePaths(relay, similar, 5), 5);
   let code: { status: "ready" | "unbuilt"; hits?: { rel: string; start: number; end: number; kind: string; name: string; snippet: string }[]; message?: string };
   try {
@@ -92,6 +101,6 @@ export const runBriefTool = async (deps: ReadDeps, req: BriefToolRequest): Promi
   }
   const maxTokens = Math.max(256, Math.min(2000, Number(req.maxTokens ?? 1000) || 1000));
   const maxChars = Math.max(1024, Math.min(8000, maxTokens * 4));
-  const text = renderBriefTool({ query, relay, similar, code, evidence, maxChars });
+  const text = renderBriefTool({ query, relay, similar, code, evidence, warnings, maxChars });
   return ok({ text, chars: text.length });
 };

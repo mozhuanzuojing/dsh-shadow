@@ -43,7 +43,39 @@ interface SqliteDb {
   close(): void;
 }
 
-type DatabaseCtor = new (path: string) => SqliteDb;
+type DatabaseCtor = new (path: string, options?: { readOnly?: boolean }) => SqliteDb;
+
+/**
+ * 只读 meta 快照（brief 预载用）：不创建/迁移库、不写 PRAGMA、不持锁。
+ * 索引不存在/不可读时返回错误，让调用方明确降级，不能把“读不到 meta”当空表。
+ */
+export const readMetaMapReadOnly = async (path: string): Promise<Outcome<Map<string, AtomMeta>>> => {
+  try {
+    const mod = (await import("node:sqlite")) as unknown as { DatabaseSync: DatabaseCtor };
+    const db = new mod.DatabaseSync(path, { readOnly: true });
+    try {
+      const rows = db.prepare("SELECT * FROM meta").all() as Record<string, unknown>[];
+      const out = new Map<string, AtomMeta>();
+      for (const row of rows) {
+        const rel = String(row.rel ?? "");
+        if (!rel) continue;
+        out.set(rel, {
+          rel,
+          hits: Number(row.hits ?? 0),
+          status: String(row.status ?? "active") as AtomMeta["status"],
+          firstAt: row.first_at ? String(row.first_at) : undefined,
+          lastAt: row.last_at ? String(row.last_at) : undefined,
+          pinned: Number(row.pinned ?? 0) === 1,
+        });
+      }
+      return ok(out);
+    } finally {
+      db.close();
+    }
+  } catch (e) {
+    return err("UNAVAILABLE", `只读 meta 读取失败：${e instanceof Error ? e.message : String(e)}`);
+  }
+};
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS atoms (

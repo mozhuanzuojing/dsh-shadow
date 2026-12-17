@@ -89,8 +89,6 @@ node tools/test.ts --heavy=1            # 重测试（embedding/migrate/plugin�
 
 耗时写入 `.test-timings.json`（已 gitignore），`--root`/`--timings` 可覆盖，便于 CI 分片与本地均衡。
 
-冷启动简报 / `shadow_brief` 读数：`node tools/brief-eval.ts --sessions-dir <会话日志目录>`（全用户回合口径；配对 A/B 加 `--control-dir` 与 `--treatment-dir`）。口径与边界见 [docs/v2/STATUS.md](./docs/v2/STATUS.md)。
-
 ## 维护 CLI（显式运行，不由插件自动调用）
 
 真实 DSH 的 `dsh-fs-local` 只暴露 read/write，没有 `unlink/rename`；插件不能绕过沙箱删除文件。需要物理清理时，由用户显式运行维护 CLI（**默认 dry-run**）：
@@ -129,7 +127,6 @@ node tools/archive-maintenance.ts --ws="D:/project/local-workbench" --apply --pu
   - **仍存在**：真实多进程/断电故障注入未做；`read_shadow` 的 `rel` 是逻辑身份，归档 atom 另带 `archiveRel`；decision/episode 的路径展示已用 archiveRel，但 `memoryRefs` 仍是逻辑 rel；语义 compaction（合并/摘要）与候选预筛（性能）尚未做。
   - **宿主能力限制（真实 DSH fs）**：`dsh-fs-local` 只暴露 read/write，没有 unlink/rename。此宿主上归档副本/manifest 会写入，但**热文件无法物理删除**（只会保留并给出 `HOST_LIMITED` Signal）；GC 跳过，不会刷失败。物理删除需要宿主提供 unlink；这不是数据丢失。
 - lab 与 core **同包**（`src/lab/vendor/`）；ADR-0012 的独立包 `dsh-shadow-lab` 未拆（设计见 [ADR-0013](./docs/adr/0013-lab-package-split.md)）。
-- **旧 v1 存储不做支持**：运行时只读 `.shadow/atoms/`，日期树与 `_meta.json` 不读不导入。
 - **项目事实只抽「带路径」的**：从用户原话抽 `X 是/=/：<路径>`，逐条可经 Evidence Gate 核验；启发式非 LLM，复杂句式会漏（[ADR-0015](./docs/adr/0015-project-facts-evidence.md)）。
 - **宽松召回是字面近似**：严格命中零结果时用 CJK 2-gram / BM25 兜底并标注「宽松匹配（非语义）」；同义改写无字面重叠、翻译仍可能不中（[ADR-0014](./docs/adr/0014-cjk-bigram-fuzzy-recall.md)）。
 
@@ -140,7 +137,6 @@ node tools/archive-maintenance.ts --ws="D:/project/local-workbench" --apply --pu
 ## License
 
 MIT
-
 
 
 
