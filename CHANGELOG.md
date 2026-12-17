@@ -4,7 +4,14 @@
 
 ## [Unreleased]
 
-（无）
+**修复：brief 污染防护（2026-12-17）**
+- 来源：采集层 `extractMessage` 只接受 `source.kind` 为空或 `user` 的 `user/message`（runtime-context / agent-message / compact-checkpoint 等不再进「用户」面）；读侧 `domain/brief.ts` 仍按文本识别旧数据里的 `Agent … sent a message:` 信封，只有子代理消息的卡不再生成/排序/当接力。
+- 截断残片：`domain/text.ts` 新增 `isTruncationFragment` / `stripTruncationTail`；`parse.ts` 的 `addDecision` 与 `brief.ts` 的决策/摘要/结果/教训统一过滤「此处保留前 N 字）」等采集截断标记。
+- 相关度：`rankSegmentBriefs` 默认 `minMatched=2`（强 ASCII 标识符可单命中）；`shadow_brief` 工具不再用 1 个弱词命中；`searchCodeSnapshot` 要求 ≥2 个 term 或一个强 ASCII 标识符，无关查询不再返回代码噪声。
+- 预载：`loadLines` / `lineSignature` 支持有界并发（默认 1 不变）；`brief/snapshot.ts` 传 `lineConcurrency: 8`。真实 657 行 / 9.5MB 语料在默认 `prepareWaitMs=500` 下隔离 headless 实测注入成功（752 字，7.5s 完成；此前 500ms 为 `not_ready`），默认值不改。
+- 接力自回声：`settledAtoms` 只保留有助手输出/动作的点；`shadow_brief` 的「当前会话接力」与 compaction 注入都只用 settled 原子，`mostRecentSegment` 要求 card 有 assistant record 且有人类 prompt；当前刚发的用户点不再回显为历史。
+- 测试：`test/unit/brief.test.ts` 增加子代理信封/截断残片/当前轮自回声/extractMessage source 过滤断言；`test/unit/code-snapshot.test.ts` 增加弱匹配过滤但强标识符仍命中的断言。`npm run verify` 110/110 全绿。
+- 复测（同日、同 4 条 prompt、control=`v3.2.3`、treatment=修复后工作树、两端默认 500ms）：steps 4.5 → 5.5（+22.2%，bootstrap 95% CI [-1.75, 3.25]，p=0.625），tools/turn 5.0 → 5.0；treatment brief 4/4 注入、无残片/子代理卡，但 `shadow_brief` 调用 0/4；人工检查 treatment 4/4 正确 vs control 3/4。**上次 -74.4% 未复现，本次无可辨别的步数收益**。报告：`D:\project\dsh1\_reports\brief-ab-rerun-2026-12-17.md`。
 
 ## [3.3.0] — 2026-12-17
 
@@ -638,5 +645,3 @@ git checkout v2.0.0
 npm install; npm run build; npm pack   # → dsh-shadow-2.0.0.tgz
 # profile 内：pnpm add file:<path>/dsh-shadow-2.0.0.tgz
 ```
-
-

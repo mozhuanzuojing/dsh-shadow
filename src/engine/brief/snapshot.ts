@@ -50,7 +50,8 @@ export const selectBriefAtoms = (
 
 /** 后台轻量预载：只读 hot atoms ∪ lines（无 SQLite / 无注册 / 无 selfcheck 写入）。 */
 export const loadBriefSnapshotLight = async (input: BriefSnapshotInput): Promise<Outcome<BriefSnapshot>> => {
-  const face = await loadMemoryFace(input.fs, input.ws);
+  // 冷启动在 pre-step 的等待窗口里跑：8 路有界并发让 657 行真实语料能在默认预算内就绪。
+  const face = await loadMemoryFace(input.fs, input.ws, { lineConcurrency: 8 });
   if (!face.ok) return face;
   const selected = selectBriefAtoms(face.value.atoms, new Map(), input.config, input.now);
   return {
@@ -72,7 +73,7 @@ export const loadBriefSnapshotFromDeps = async (deps: ReadDeps): Promise<Outcome
   else {
     const hot = await loadAllAtoms(deps.fs, deps.ws);
     if (!hot.ok) return hot;
-    const face = await withLines(deps.fs, deps.ws, hot.value.atoms);
+    const face = await withLines(deps.fs, deps.ws, hot.value.atoms, { lineConcurrency: 8 });
     base = {
       ok: true,
       value: {

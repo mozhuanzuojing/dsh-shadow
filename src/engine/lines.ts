@@ -109,7 +109,28 @@ export interface LineReadOpts {
    * 只读最近 16 个文件实测 2–9 ms（ADR-0039 补记）。
    */
   tailFiles?: number;
+  /**
+   * 有界并发读取线文件（默认 1 = 串行，既有调用不变）。
+   * 冷启动预载要在一个 pre-step 窗口内读完真实规模语料，可显式设 8（顺序仍按文件名稳定）。
+   */
+  concurrency?: number;
 }
+
+/** 有界并发 map，结果顺序与输入一致；上限硬钳 32，避免把 9P/网络盘一次打爆。 */
+const mapLimit = async <T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> => {
+  const n = Math.max(1, Math.min(32, Math.floor(Number(limit) || 1)));
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i]!, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, () => worker()));
+  return out;
+};
 
 /** 按文件名（时间序）取最近 N 个；`0/未传` 原样返回。 */
 const tailOf = <T extends { name: string }>(files: T[], tailFiles?: number): T[] => {
@@ -125,19 +146,22 @@ export const loadLines = async (
   opts: LineReadOpts = {},
 ): Promise<{ rel: string; points: LinePoint[]; malformed: number }[]> => {
   const base = String(ws).replace(/\\/g, "/").replace(/\/+$/, "");
-  const out: { rel: string; points: LinePoint[]; malformed: number }[] = [];
+  const specs: { sub: string; name: string }[] = [];
   for (const sub of [".shadow/lines", ".shadow/archive/lines"]) {
     const ls = await fs.listDir(`${base}/${sub}`);
     if (!ls.ok) continue;
     for (const f of tailOf(ls.value.filter((x) => x.name.endsWith(".md")), opts.tailFiles)) {
-      const r = await fs.readText(`${base}/${sub}/${f.name}`);
-      if (r.ok) {
-        const pts = parseLine(r.value).points;
-        const starts = (r.value.match(/^- \[点#/gm) ?? []).length; // 看起来是点行却解析失败的条数（半写/损坏）
-        out.push({ rel: `${sub}/${f.name}`, points: pts, malformed: Math.max(0, starts - pts.length) });
-      }
+      specs.push({ sub, name: f.name });
     }
   }
+  const loaded = await mapLimit(specs, Number(opts.concurrency) || 1, async ({ sub, name }) => {
+    const r = await fs.readText(`${base}/${sub}/${name}`);
+    if (!r.ok) return null;
+    const pts = parseLine(r.value).points;
+    const starts = (r.value.match(/^- \[点#/gm) ?? []).length; // 看起来是点行却解析失败的条数（半写/损坏）
+    return { rel: `${sub}/${name}`, points: pts, malformed: Math.max(0, starts - pts.length) };
+  });
+  const out = loaded.filter((x): x is { rel: string; points: LinePoint[]; malformed: number } => x !== null);
   return out;
 };
 
@@ -287,17 +311,20 @@ const lineAtomsCache = new Map<string, { sig: string; res: { atoms: ParsedAtom[]
  */
 export const lineSignature = async (fs: FsPort, ws: string, opts: LineReadOpts = {}): Promise<string> => {
   const base = String(ws).replace(/\\/g, "/").replace(/\/+$/, "");
-  const parts: string[] = [];
+  const specs: { sub: string; name: string }[] = [];
   for (const sub of [".shadow/lines", ".shadow/archive/lines"]) {
     const ls = await fs.listDir(`${base}/${sub}`);
     if (!ls.ok) continue;
     for (const f of tailOf(ls.value.filter((x) => x.name.endsWith(".md")), opts.tailFiles)) {
-      const st = await fs.stat(`${base}/${sub}/${f.name}`);
-      // 用 version(size:mtime) 签名；stat 不可用则给唯一随机 → 强制缓存 miss 重解析（宁可慢，绝不"新点看不到"）。
-      const ver = st.ok ? st.value.version ?? `${st.value.size}:${st.value.mtimeMs}` : `?${Date.now()}-${Math.random()}`; // wall-clock-ok: 缓存键唯一性（stat 失败时）
-      parts.push(`${sub}|${f.name}:${ver}`);
+      specs.push({ sub, name: f.name });
     }
   }
+  const parts = await mapLimit(specs, Number(opts.concurrency) || 1, async ({ sub, name }) => {
+    const st = await fs.stat(`${base}/${sub}/${name}`);
+    // 用 version(size:mtime) 签名；stat 不可用则给唯一随机 → 强制缓存 miss 重解析（宁可慢，绝不"新点看不到"）。
+    const ver = st.ok ? st.value.version ?? `${st.value.size}:${st.value.mtimeMs}` : `?${Date.now()}-${Math.random()}`; // wall-clock-ok: 缓存键唯一性（stat 失败时）
+    return `${sub}|${name}:${ver}`;
+  });
   return parts.sort().join(";");
 };
 

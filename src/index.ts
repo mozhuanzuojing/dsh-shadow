@@ -24,7 +24,7 @@ import { createBriefMessage, insertBriefMessage } from "./surface/brief-prompt.j
 import { makeLabTools } from "./lab/tool.js";
 import { buildLessonCards, type LessonCard } from "./domain/lessons.js";
 import { buildAutoRecallHint } from "./domain/auto-recall.js";
-import { mostRecentSegment, rankSegmentBriefs, renderColdBrief } from "./domain/brief.js";
+import { buildSegmentBriefs, mostRecentSegment, rankSegmentBriefs, renderColdBrief, settledAtoms } from "./domain/brief.js";
 import { loadBriefSnapshotLight, type BriefSnapshot } from "./engine/brief/snapshot.js";
 import { verifyBriefPaths } from "./engine/brief/run.js";
 import { loadAtoms } from "./store/atoms.js";
@@ -618,7 +618,11 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
       const mode: "new-session" | "compact" = pending.kind === "compact" ? "compact" : "new-session";
       let card = null as any;
       if (pending.kind === "compact") {
-        card = mostRecentSegment(snapshot.cards, sessionId);
+        // 同会话接力只用已有助手输出的点；当前轮刚采集的用户点不是“历史接力”。
+        card = mostRecentSegment(
+          buildSegmentBriefs(settledAtoms(snapshot.atoms), config.compact.gapMinutes),
+          sessionId,
+        );
       } else {
         const q = briefPromptText(decision.messages ?? [], config.brief.scope === "all");
         if (!q) {

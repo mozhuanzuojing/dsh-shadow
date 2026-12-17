@@ -8,7 +8,7 @@ import type { ContextStatus } from "../../contract/types.js";
 import { err, ok, type Outcome } from "../../contract/outcome.js";
 import type { ReadDeps } from "../read/types.js";
 import type { FsPort } from "../../store/fs.js";
-import { mostRecentSegment, rankSegmentBriefs, renderBriefTool, type BriefEvidence, type SegmentBrief } from "../../domain/brief.js";
+import { buildSegmentBriefs, mostRecentSegment, rankSegmentBriefs, renderBriefTool, settledAtoms, type BriefEvidence, type SegmentBrief } from "../../domain/brief.js";
 import { loadBriefSnapshotFromDeps } from "./snapshot.js";
 import { searchCodeSnapshot } from "../read/code-index.js";
 
@@ -71,10 +71,13 @@ export const runBriefTool = async (deps: ReadDeps, req: BriefToolRequest): Promi
   const cards = snap.value.cards;
   const sessionId = String(req.sessionId ?? "");
   const limit = Math.max(1, Math.min(5, Number(req.limit ?? 2) || 2));
-  const relay = sessionId ? mostRecentSegment(cards, sessionId) : null;
+  // 接力只看「已有助手输出/动作」的点：当前轮刚采集、尚无回复的用户点不能当历史回显。
+  const relay = sessionId
+    ? mostRecentSegment(buildSegmentBriefs(settledAtoms(snap.value.atoms), deps.config.compact.gapMinutes), sessionId)
+    : null;
   const similar = rankSegmentBriefs(cards, query, {
     limit,
-    minMatched: 1,
+    minMatched: 2,
     excludeSessionId: sessionId || undefined,
   });
   const evidence = await verifyBriefPaths(deps.fs, deps.ws, cardEvidencePaths(relay, similar, 5), 5);

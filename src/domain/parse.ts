@@ -7,7 +7,7 @@
 
 import { parseAtomName } from "../contract/paths.js";
 import type { AtomAxes, AtomKind, DecisionEvent, ParsedAtom } from "../contract/types.js";
-import { scrubUnsafe } from "./text.js";
+import { isTruncationFragment, scrubUnsafe, stripTruncationTail } from "./text.js";
 import { classifyTurn, isPromptNoise } from "./turn.js";
 
 const fieldOf = (text: string, name: string): string => {
@@ -73,8 +73,8 @@ export const parseAtom = (text: string, rel: string, name: string): ParsedAtom =
   const decisions: string[] = [];
   const decisionEvents: DecisionEvent[] = [];
   const addDecision = (stmt: unknown, source: string, reason?: unknown): void => {
-    const s = scrubUnsafe(String(stmt ?? "")).trim();
-    if (!s) return;
+    const s = stripTruncationTail(scrubUnsafe(String(stmt ?? ""))).trim();
+    if (!s || isTruncationFragment(s)) return;
     const st = s.slice(0, 120);
     if (!decisions.includes(st)) decisions.push(st);
     if (!decisionEvents.some((e) => e.statement === st)) {

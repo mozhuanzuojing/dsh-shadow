@@ -41,6 +41,13 @@ export const extractMessage = (event: any): ExtractedMessage | null => {
   if (type !== "user/message" && type !== "assistant/message") return null;
   const data = event.data;
   if (!data || typeof data !== "object") return null;
+  // 只有真正的用户消息（或无 source 的旧/合成事件）才进记忆的「用户」面。
+  // 运行时上下文、技能目录、子代理消息（agent-message）、compaction checkpoint 等
+  // 不是用户说的话：即使文本恰好没被 system-reminder 包住，也不能当用户决定/约束采集。
+  if (type === "user/message") {
+    const sourceKind = data.source?.kind;
+    if (typeof sourceKind === "string" && sourceKind && sourceKind !== "user") return null;
+  }
   const kind: ExtractedMessage["kind"] = type === "user/message" ? "user" : "assistant";
   const msg = type === "user/message" ? data : data.message;
   if (!msg || typeof msg !== "object") return null;

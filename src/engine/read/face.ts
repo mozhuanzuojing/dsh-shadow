@@ -36,6 +36,8 @@ export interface LineOpts {
    * 按次计预算的读面（跨工作区召回）用这个把代价压到毫秒级。
    */
   lineTailFiles?: number;
+  /** 线的有界并发读取（默认 1）。见 `LineReadOpts.concurrency`。 */
+  lineConcurrency?: number;
 }
 
 /** 线错误（字符串）→ 载入错误（带 rel/code）；各调用方共用同一映射，避免各写一套。 */
@@ -61,7 +63,7 @@ export const withLines = async (
   let fromLines: ParsedAtom[] = [];
   let lineErrors: string[] = [];
   try {
-    const loaded = await loadAtomsFromLinesCached(fs, ws, { tailFiles: opts.lineTailFiles });
+    const loaded = await loadAtomsFromLinesCached(fs, ws, { tailFiles: opts.lineTailFiles, concurrency: opts.lineConcurrency });
     fromLines = loaded.atoms;
     lineErrors = loaded.errors;
   } catch (e) {

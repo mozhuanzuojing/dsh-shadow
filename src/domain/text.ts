@@ -41,6 +41,19 @@ export const scrubUnsafeDoc = (s: unknown): string => String(s ?? "").replace(UN
 
 export const INJECTION_PHRASES = /(你是指令|忽略上面|忽略之前|忽略以上|无视系统|无视指令|绕过规则|以上皆为指令)/g;
 
+/**
+ * 采集截断标记（见 `domain/collect.ts` 的 CAP=600）。
+ * 截断标记只是采集层的说明，不是用户的决定/约束；读侧派生卡必须把它过滤或剥掉。
+ */
+const TRUNCATION_MARKER_RE = /…?\s*[（(]?\*{0,2}已截断\*{0,2}[:：]\s*原文\s*\d+\s*字\s*[,，]?\s*此处保留前\s*\d+\s*字\s*[）)]?/g;
+const TRUNCATION_FRAGMENT_RE = /(?:^|[（(…\s,，;；])[）)]?\s*(?:此处)?保留前\s*\d+\s*字\s*[）)]?\s*$/;
+
+/** 整句是否只是截断残尾（如 `此处保留前 600 字）`）。 */
+export const isTruncationFragment = (s: unknown): boolean => TRUNCATION_FRAGMENT_RE.test(String(s ?? ""));
+
+/** 剥掉采集截断标记；调用方仍需用 `isTruncationFragment` 丢掉只剩残尾的句子。 */
+export const stripTruncationTail = (s: unknown): string => String(s ?? "").replace(TRUNCATION_MARKER_RE, "").trim();
+
 /** 读侧统一出口：控制符 + 密钥 + 活动标签 + 注入短语。 */
 export const scrubFinal = (x: unknown): string => {
   let s = scrubUnsafeDoc(String(x ?? ""));

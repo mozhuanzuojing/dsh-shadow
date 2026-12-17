@@ -7,7 +7,7 @@
 
 import type { ContextStatus, ParsedAtom } from "../contract/types.js";
 import { bm25Rank, searchTerms } from "./bm25.js";
-import { isConcreteLocator, scrubFinal, scrubUnsafe } from "./text.js";
+import { isConcreteLocator, isTruncationFragment, scrubFinal, scrubUnsafe, stripTruncationTail } from "./text.js";
 
 export interface BriefDecision {
   text: string;
@@ -36,6 +36,10 @@ export interface SegmentBrief {
   evidence: string[];
   rels: string[];
   text: string;
+  /** 卡片里是否有真正的人类用户消息（子代理消息/系统通知不算）。 */
+  hasHumanPrompt: boolean;
+  /** 是否至少有一个点记录了助手输出/动作（只有当前刚采集的用户点 → false，不能当历史接力）。 */
+  hasAssistantRecord: boolean;
 }
 
 export interface RankedSegmentBrief {
@@ -73,6 +77,18 @@ const OUTCOME_RE = /(通过|passed|成功|失败|报错|错误|完成|耗时|个
 const LESSON_RE = /(教训|踩坑|坑|注意|边界|反思|避免|不要|必须|应该|因为|原因|结论|所以|失败|不行|回退)/;
 const ABANDON_RE = /(放弃|搁置|取消|不再做|废弃该|abandon)/i;
 const COMPLETE_RE = /(全部通过|测试通过|构建成功|完成|已解决|已修复|passed|done|finished|运行成功)/i;
+// 旧数据里子代理消息是以「Agent <名> sent a message:」文本落进用户面的；采端已按 source.kind 过滤，
+// 这里再按文本识别一次旧数据，避免把子代理指令当用户决定/约束。
+const AGENT_ENVELOPE_RE =
+  /^\s*(?:\[?(?:system|assistant|agent)\b|Agent\s+\S+(?:\s+\S+)*\s+(?:sent a message|finished and will do no further work|发来消息)\b|Background subagent\s+\S+\s+finished\b)/i;
+
+export const isHumanUserMessage = (s: unknown): boolean => {
+  const t = String(s ?? "").trim();
+  return !!t && !AGENT_ENVELOPE_RE.test(t);
+};
+const humanUserMessages = (a: ParsedAtom): string[] =>
+  uniq(a.userMessages.map((u) => stripTruncationTail(u)).filter((u) => u && isHumanUserMessage(u)));
+const atomBelongsToHuman = (a: ParsedAtom): boolean => a.userMessages.length === 0 || humanUserMessages(a).length > 0;
 
 const uniq = (xs: string[]): string[] => Array.from(new Set(xs.filter(Boolean)));
 const clip = (s: unknown, n: number): string => scrubUnsafe(String(s ?? "").replace(/\s+/g, " ").trim()).slice(0, n);
@@ -95,6 +111,10 @@ const statusOf = (atoms: ParsedAtom[]): BriefStatus => {
   if (COMPLETE_RE.test(all)) return "completed";
   return "active";
 };
+
+/** 只保留「有助手输出/动作」的点：当前刚采集、尚未得到回复的用户点不能冒充历史接力。 */
+export const settledAtoms = (atoms: ParsedAtom[]): ParsedAtom[] =>
+  atoms.filter((a) => a.thinkLines.length > 0 || a.actions.length > 0);
 
 interface Bucket {
   key: string;
@@ -135,15 +155,20 @@ export const buildSegmentBriefs = (atoms: ParsedAtom[], gapMinutes = 60): Segmen
   const cards: SegmentBrief[] = [];
   for (const b of buckets.values()) {
     const list = b.atoms.slice().sort(atomSort);
-    const newestFirst = list.slice().reverse();
+    const eligible = list.filter(atomBelongsToHuman);
+    const newestFirst = eligible.slice().reverse();
     const first = list[0]!;
     const last = list[list.length - 1]!;
-    const userLines = list.flatMap((a) => a.userMessages);
-    const title = clip(first.goal || userLines.find((u) => u.trim()) || first.entry || b.entry || "(无标题)", 64) || "(无标题)";
+    const userLines = uniq(list.flatMap(humanUserMessages));
+    const goal = stripTruncationTail(first.goal);
+    const hasHumanPrompt = userLines.length > 0 || (!!goal && isHumanUserMessage(goal));
+    if (!hasHumanPrompt) continue;
+    const title = clip(goal || userLines.find((u) => u.trim()) || first.entry || b.entry || "(无标题)", 64) || "(无标题)";
+    const hasAssistantRecord = eligible.some((a) => a.thinkLines.length > 0 || a.actions.length > 0);
 
     const constraints: string[] = [];
     for (const a of newestFirst) {
-      for (const u of a.userMessages) {
+      for (const u of humanUserMessages(a)) {
         if (u.length >= 4 && REMINDER_RE.test(u)) {
           const t = clip(u, 100);
           if (t && !constraints.includes(t)) constraints.push(t);
@@ -156,12 +181,14 @@ export const buildSegmentBriefs = (atoms: ParsedAtom[], gapMinutes = 60): Segmen
     const seenDecision = new Set<string>();
     for (const a of newestFirst) {
       for (const ev of a.decisionEvents ?? []) {
-        const text = clip(ev.statement, 100);
+        const raw = stripTruncationTail(String(ev.statement ?? ""));
+        if (!raw || isTruncationFragment(raw)) continue;
+        const text = clip(raw, 100);
         if (!text || seenDecision.has(text)) continue;
         seenDecision.add(text);
         decisions.push({
           text,
-          ...(ev.reason ? { reason: clip(ev.reason, 80) } : {}),
+          ...(ev.reason && !isTruncationFragment(stripTruncationTail(ev.reason)) ? { reason: clip(stripTruncationTail(ev.reason), 80) } : {}),
           at: atKey(a),
           rel: a.archiveRel ?? a.rel,
           ...(ev.source ? { source: String(ev.source) } : {}),
@@ -175,12 +202,14 @@ export const buildSegmentBriefs = (atoms: ParsedAtom[], gapMinutes = 60): Segmen
     const lessons: string[] = [];
     for (const a of newestFirst) {
       for (const t of a.thinkLines) {
-        if (outcomes.length < 2 && OUTCOME_RE.test(t)) {
-          const v = clip(t, 100);
+        const clean = stripTruncationTail(t);
+        if (!clean || isTruncationFragment(clean)) continue;
+        if (outcomes.length < 2 && OUTCOME_RE.test(clean)) {
+          const v = clip(clean, 100);
           if (v && !outcomes.includes(v)) outcomes.push(v);
         }
-        if (lessons.length < 2 && LESSON_RE.test(t)) {
-          const v = clip(t, 100);
+        if (lessons.length < 2 && LESSON_RE.test(clean)) {
+          const v = clip(clean, 100);
           if (v && !lessons.includes(v)) lessons.push(v);
         }
       }
@@ -200,15 +229,17 @@ export const buildSegmentBriefs = (atoms: ParsedAtom[], gapMinutes = 60): Segmen
 
     const lastSummary = (() => {
       for (const a of newestFirst) {
-        const s = (a.summary || "").trim();
-        if (s && !/^（无摘要）$/.test(s)) return clip(s, 120);
+        const s = stripTruncationTail(a.summary).trim();
+        if (s && !isTruncationFragment(s) && !/^（无摘要）$/.test(s)) return clip(s, 120);
       }
       for (const a of newestFirst) {
         for (const t of a.thinkLines) {
-          const s = clip(t, 120);
+          const clean = stripTruncationTail(t);
+          if (!clean || isTruncationFragment(clean)) continue;
+          const s = clip(clean, 120);
           if (s) return s;
         }
-        for (const u of a.userMessages) {
+        for (const u of humanUserMessages(a)) {
           const s = clip(u, 120);
           if (s) return s;
         }
@@ -217,7 +248,7 @@ export const buildSegmentBriefs = (atoms: ParsedAtom[], gapMinutes = 60): Segmen
     })();
 
     const rels = uniq(newestFirst.map((a) => a.archiveRel ?? a.rel)).slice(0, 4);
-    const status = statusOf(list);
+    const status = statusOf(eligible);
     const text = [
       title,
       ...userLines.slice(-3),
@@ -246,6 +277,8 @@ export const buildSegmentBriefs = (atoms: ParsedAtom[], gapMinutes = 60): Segmen
       evidence,
       rels,
       text,
+      hasHumanPrompt,
+      hasAssistantRecord,
     });
   }
   return cards.sort((a, b) => b.to.localeCompare(a.to) || a.key.localeCompare(b.key));
@@ -255,8 +288,8 @@ export const isContinuationQuery = (query: string): boolean =>
   /^(继续|接着|接着做|继续做|继续刚才|继续修复|继续改|你自己操作|继续吧|继续吧！|继续吧!)[。.!！\s]*$/i.test(String(query ?? "").trim());
 
 /**
- * 词面排序。auto 注入用 minMatched=2（ASCII 强标识符命中 1 个即可）；
- * 工具调用用 minMatched=1；continuationFallback 只用于新会话的“继续”类短句。
+ * 词面排序。默认 minMatched=2（ASCII 强标识符命中 1 个即可）；
+ * 工具/自动注入都至少命中两个词（或一个强标识符）才返回；continuationFallback 只用于新会话的“继续”类短句。
  */
 export const rankSegmentBriefs = (
   cards: SegmentBrief[],
@@ -265,8 +298,8 @@ export const rankSegmentBriefs = (
 ): RankedSegmentBrief[] => {
   const q = String(query ?? "").trim();
   const limit = Math.max(1, Math.min(10, Number(opts.limit ?? 2) || 2));
-  const minMatched = Math.max(1, Math.min(10, Number(opts.minMatched ?? 1) || 1));
-  const pool = cards.filter((c) => !opts.excludeSessionId || c.sessionId !== opts.excludeSessionId);
+  const minMatched = Math.max(1, Math.min(10, Number(opts.minMatched ?? 2) || 2));
+  const pool = cards.filter((c) => c.hasHumanPrompt !== false && (!opts.excludeSessionId || c.sessionId !== opts.excludeSessionId));
   if (!q || !pool.length) return [];
   if (opts.continuationFallback && isContinuationQuery(q)) {
     return pool.slice().sort((a, b) => b.to.localeCompare(a.to) || a.key.localeCompare(b.key)).slice(0, limit)
@@ -291,7 +324,7 @@ export const rankSegmentBriefs = (
 };
 
 export const mostRecentSegment = (cards: SegmentBrief[], sessionId?: string): SegmentBrief | null => {
-  const pool = sessionId ? cards.filter((c) => c.sessionId === sessionId) : cards;
+  const pool = cards.filter((c) => c.hasHumanPrompt !== false && c.hasAssistantRecord !== false && (!sessionId || c.sessionId === sessionId));
   if (!pool.length) return null;
   return pool.slice().sort((a, b) => b.to.localeCompare(a.to) || a.key.localeCompare(b.key))[0] ?? null;
 };

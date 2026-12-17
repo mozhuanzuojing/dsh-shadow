@@ -7,7 +7,9 @@ import {
   rankSegmentBriefs,
   renderBriefTool,
   renderColdBrief,
+  settledAtoms,
 } from "../../dist/domain/brief.js";
+import { extractMessage } from "../../dist/domain/collect.js";
 import { selectBriefAtoms, loadBriefSnapshotLight } from "../../dist/engine/brief/snapshot.js";
 import { MemoryFs } from "../../dist/store/fs.js";
 import { atomText, seedCorpus, WS } from "../helpers.ts";
@@ -162,4 +164,63 @@ const light = await loadBriefSnapshotLight({
 assert.equal(light.ok, true);
 if (light.ok) assert.ok(light.value.cards.length >= 1, "轻量快照应生成卡");
 
-console.log("✔ brief：按线切段 / 相似与续接排序 / 冷启动与工具渲染 / maxChars / 生命周期过滤 / 轻量快照");
+// ---- 污染防护：子代理消息不算用户消息/决定 ----
+const legacyAgent = mk({
+  rel: ".shadow/lines/2026-12-16--212245--sub.md#1",
+  name: "2026-12-16--212245--sub.md",
+  agent: "sub-session",
+  time: "212245",
+  user: "Agent lead sent a message: 你是只读审查员，不要修改任何文件。",
+  summary: "Agent lead sent a message: 只读审查",
+  decisions: ["不要修改任何文件", "此处保留前 600 字）"],
+  actions: ["我：审查结论（只读）"],
+});
+assert.equal(buildSegmentBriefs([legacyAgent]).length, 0, "旧数据里只有子代理消息的卡不应进入简报");
+assert.equal(mostRecentSegment(buildSegmentBriefs([legacyAgent]), "sub-session"), null, "子代理卡不能当同会话接力");
+
+// ---- 污染防护：截断残片不当决定/摘要 ----
+const artifact = mk({
+  rel: ".shadow/lines/2026-12-16--120000--art.md#1",
+  name: "2026-12-16--120000--art.md",
+  agent: "s-art",
+  time: "120000",
+  user: "请选择方案并说明",
+  summary: "交付采用 B…（**已截断**：原文 900 字，此处保留前 600 字）",
+  decisions: ["此处保留前 600 字）", "采用方案 B"],
+  actions: ["我：采用方案 B 完成"],
+});
+const artCard = buildSegmentBriefs([artifact])[0]!;
+assert.ok(artCard.decisions.every((d) => !d.text.includes("保留前")), `决策不应含截断残片：${JSON.stringify(artCard.decisions)}`);
+assert.ok(artCard.decisions.some((d) => d.text === "采用方案 B"), "正常决定应保留");
+assert.ok(!artCard.lastSummary.includes("保留前"), `摘要不应含截断标记：${artCard.lastSummary}`);
+
+// ---- 污染防护：刚采集的用户点不是历史接力 ----
+const liveUser = mk({
+  rel: ".shadow/lines/2026-12-16--130000--live.md#1",
+  name: "2026-12-16--130000--live.md",
+  agent: "s-live",
+  time: "130000",
+  user: "当前刚发出的问题，不要读取或修改文件",
+  decisions: ["不要读取或修改文件"],
+  actions: [],
+});
+const liveCards = buildSegmentBriefs([liveUser]);
+assert.equal(liveCards.length, 1);
+assert.equal(liveCards[0]!.hasHumanPrompt, true);
+assert.equal(liveCards[0]!.hasAssistantRecord, false, "只有用户点、没有助手输出 → 未完成");
+assert.equal(mostRecentSegment(liveCards, "s-live"), null, "未完成的当前轮不能当历史接力");
+assert.equal(settledAtoms([liveUser]).length, 0, "settledAtoms 必须排除只有用户点的当前轮");
+
+// ---- 污染防护：非用户 source.kind 不进采集（旧无 source 的合成事件仍兼容） ----
+const msgEvent = (sourceKind: string | undefined, text: string) => ({
+  type: "user/message",
+  data: { content: [{ type: "text", text }], ...(sourceKind ? { source: { kind: sourceKind } } : {}) },
+});
+assert.equal(extractMessage(msgEvent("agent-message", "子代理任务")), null, "agent-message 不是用户消息");
+assert.equal(extractMessage(msgEvent("runtime-context", "上下文")), null, "runtime-context 不是用户消息");
+assert.equal(extractMessage(msgEvent("compact-checkpoint", "摘要")), null, "compaction 摘要不是用户消息");
+assert.ok(extractMessage(msgEvent("user", "真正的问题")), "source.kind=user 应保留");
+assert.ok(extractMessage(msgEvent(undefined, "旧/合成事件")), "无 source 的旧事件应兼容");
+assert.ok(extractMessage({ type: "assistant/message", data: { message: { content: [{ type: "text", text: "我：完成" }] } } } as any), "assistant 消息不受用户来源过滤影响");
+
+console.log("✔ brief：按线切段 / 相似与续接排序 / 冷启动与工具渲染 / maxChars / 生命周期过滤 / 轻量快照 / 来源·残片·自回声防污染");
