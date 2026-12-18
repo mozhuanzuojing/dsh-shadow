@@ -122,12 +122,18 @@
 - 机制：`memoryRoots`（人钉的显式根，永远优先）+ 用户级账本 `~/.dsh-shadow/registry.json`（自注册，10 min 节流）
   + **首选**宿主 `ctx.workspaceRegistry.list()`（契约级；给出 ≥1 个可用根就不再扫私有存储）
   + **兜底** DSH 会话记录扫描（`session_projcache/*.json` 的 `record.identity.cwd`，1 天一次）+ 读时按新鲜度发现
-  （`maxRoots=5` / `staleDays=30` / `exclude`）。
-- 边界：只读、每根最近 400 个 atom + 最近 16 个线文件（UNC 200 atom）、每根 1 条、1600 字符、命中带 `label::atomRel` 句柄；根不可用点名 + `cross` Signal；
+  （`maxRoots=50` / `staleDays=30` / `exclude`）。
+- 边界：只读、每根最近 400 个 atom + 最近 16 个线文件（UNC 200 atom）、每根 1 条、2400 字符、命中带 `label::atomRel` 句柄；**词面召回增强**：`expandQueryTerms` 展开中文连续段（含混合 token）；`wantsDeepCrossScan` 对含中文、强 ASCII 标识符或路径意图词的查询加深到 2000 atom + 64 线，其他查询用普通窗口；所有查询都最多 50 根，跨根按 IDF 加权的 `aLayerScore`（`locator` 优先，其次命中词 IDF 权重、命中词数、最长词/整句、源分）排序。根不可用点名 + `cross` Signal；
   **不并入自动召回卡片**；账本写入**只做进程内串行化**（跨进程 best-effort，无文件锁）；OS 临时目录不登记、死根读时摘除。
 - 实测（本机零配置）：发现 255 ms（8 个工作区补登，命中缓存后 6 ms）；`read_shadow("jira 怎么访问")` 328 ms 命中
   `local-workbench` 与 `深深地凝望` 两个根（后者的点记着「唯一可程序控制的 Chrome = 9222 + `.chrome-jira-debug`」）。
 - 测试：`test/unit/cross-recall.test.ts` · `test/unit/discovery.test.ts`。
+
+- 工具在 WSL 执行宿主下也可用：注册声明 `host:"independent"`；`shadow_brief` 只查当前工作区，跨工作区用 `recall_shadow` / `read_shadow(topic)` / `shadow_query`。
+- 词面召回增强（当前）：`expandQueryTerms` 对中文连续段（含混合 token，如 `Webapps-11.0前端代码路径`）展开 CJK 2-gram；任何含中文、强 ASCII 标识符或路径意图词的查询都深扫（2000 atom + 64 线），其他查询仍用普通窗口；`wantsDeepCrossScan` 覆盖短中文主体词。全局按 IDF 排序，`locator` 按主体词 + 原文具体路径 + 已登记根定位并置顶。
+- n-best 契约（当前）：`crossWorkspaceRecall` 返回 `candidates`（每根至多 5 条含 locator、全局最多 40 条）及可审计 `features`；`hits` 展示仍每根默认 1 条；`aLayerScore` 排序（locator > 命中词 IDF 权重 → 命中词数 → 最长词/整句 → 源分）。
+- memory embedding rerank 仅保留为 bench 研究路径（`cross-rerank.ts` + `tools/bench-cross.ts`），未接入默认 surface 召回；无持久 memory 向量索引；其 RRF/5s 超时/top1 守卫/哈希拒绝由单测覆盖。
+- 已知边界：WSL UNC 捕获写入仍可能触发 `GetFileSecurityW EIO` 并累积 pending（写侧独立问题）；`staleDays=30`，更久未写入的根不会自动展开。
 
 ### 跨工作区读面修正（2026-12-12 · `adr/0039` §8）
 - 故障（实测）：跨根问 u8-20260630 的「10.164.46.249 9001 白屏」，答案在 `.shadow/lines/2026-12-11--202101--…md#23`

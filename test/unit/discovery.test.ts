@@ -99,7 +99,22 @@ const run = async (): Promise<void> => {
     "只写线的根必须留在账本里（否则它的记忆永远不可召回）",
   );
 
-  // 3) 上限：maxRoots 生效且披露
+  // 3) 上限：默认要能展开所有已登记的新鲜根（旧默认 5 会把 OpenAPI-Gateway 等历史根挡掉）
+  assert.equal(normalizeConfig({}).discovery.maxRoots, 50, "默认 maxRoots 应为 50，不能再只展开少量根");
+  const fsMany = new MemoryFs({
+    ...seed(
+      Array.from({ length: 6 }, (_, i) => entry(`/ws/many${i}`, "2026-12-09T00:00:00.000Z")),
+      { lastScanAt: "2026-12-09T00:00:00.000Z" },
+    ),
+    ...Object.fromEntries(
+      Array.from({ length: 6 }, (_, i) => [`/ws/many${i}/.shadow/atoms/2026-12-01--000000-x--aaaaaa.md`, atomMd]),
+    ),
+  });
+  const dMany = await discoverRoots(deps(fsMany), normalizeConfig({ discovery: { registryHome: HOME } }).discovery);
+  assert.equal(dMany.roots.length, 6, "默认应展开超过 5 个已登记的新鲜根");
+  assert.ok(!dMany.notes.some((n) => n.includes("上限")), "6 个根不应触发上限");
+
+  // 上限仍可显式收紧，且必须披露
   const fs3 = new MemoryFs({
     ...seed(
       Array.from({ length: 5 }, (_, i) => entry(`/ws/r${i}`, "2026-12-09T00:00:00.000Z")),
@@ -221,6 +236,4 @@ const run = async (): Promise<void> => {
 };
 
 void run();
-
-
 

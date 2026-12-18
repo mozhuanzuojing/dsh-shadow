@@ -2,9 +2,21 @@
 
 本文件覆盖每个发版；历史在 git tag（ADR-0012）。迁移步骤见 [docs/v2/MIGRATION.md](./docs/v2/MIGRATION.md)，当前实现状态见 [docs/v2/STATUS.md](./docs/v2/STATUS.md)。
 
-## [Unreleased]
+## [3.3.3] — 2026-12-18
 
-（无）
+**修复：WSL 执行宿主下 shadow 工具不可用 + 跨工作区路径召回（2026-12-18）**
+- 工具宿主：所有 dsh-shadow 工具注册时声明 DSH `host: "independent"`（读的是会话 cwd 对应的本地 `.shadow`；shell 被路由到 WSL 不等于影子记忆在 WSL）。修复 `session-6be01bcc`（WSL 执行宿主 `wsl-debian-u8-1`）里 `shadow_brief` 两次 `HOST_UNSUPPORTED`、以及同类工具在 WSL 会话全部不可用的问题。
+- 提示与文案：`shadow_brief` 明确“只查当前工作区，不查跨工作区根”，跨仓库/其它工作区用 `recall_shadow` / `read_shadow({topic})`；空“相似过往段”文案同步提示。系统提示把“当前工作区”说清楚。
+- 跨工作区 recall：`MAX_ROOTS` 8→50、`MAX_CHARS` 1600→2400；含中文、强 ASCII 标识符或路径意图词的查询（`wantsDeepCrossScan`）深扫 2000 atoms / 最近 64 条线文件（其他查询仍 400/200 + 16）；跨根按 IDF 加权的 `aLayerScore`（locator 优先，其次命中词 IDF 权重 → 命中词数 → 最长词/整句 → 源分）全局排序，避免后面的根被前面泛词命中挤出 2400 字预算。真实 18 根复现：`u8-workspace-dev Webapps-11.0 前端 仓库` 命中 OpenAPI-Gateway 的前端路径；`shadow_brief` 仍保持只读当前工作区。
+- 路径线索（`frontend code path` / “前端代码路径”）：路径类查询额外按“查询主体词（前端等）+ 原文具体路径 + 已登记工作区根（优先跨根引用、代码文件而非 HTML 报告）”定位一份 `locator` 命中，排在最前并用「路径线索」标签展示。实测从 `D:\U8\2026任务待办\1217 db` 查 `前端代码路径`（不切词、去掉当前 dsh1 根避免自污染）：第一条即 `OpenAPI-Gateway` 的 2026-12-11 记录，给出 `D:/U8/u8-workspace-dev/Webapps-11.0/src/components/bus-units/file-preview/file-preview.vue`；同页还给出 `local-workbench` 的 `Webapps-11.0` 根路径。
+- 泛化（不只为“前端代码路径”）：新增 `expandQueryTerms`，中文连续段（≥3 字展开 CJK 2-gram、2 字保留，混合 token 如 `Webapps-11.0前端代码路径` 也处理；不再依赖空格分词），用于跨工作区召回；本地 `topic/query` 仍走既有词面 + BM25 兜底（不破 parity）。`wantsDeepCrossScan` 对任何含中文的泛化问句（含“字体”这类 2 字主体词）也做深扫，不再只限路径/标识符。测试加入不切词的非路径问题“拖拽最后怎么处理”，要求主体词命中优先于只命中“最后/处理”的无关记忆。词面同义改写、多个根里泛词竞争的极限仍受限于词面打分。
+- IDF 主体词优先：跨根候选先收集，按查询词在全部已读候选中的全局文档频率算 IDF，再按 `aLayerScore`（命中词 IDF 权重 → 命中词数 → 最长词/整句 → 源分）排序；罕见主体词（如“拖拽”）不再被多个根都出现的“最后/决定/保留/删除/处理/情况”等泛词压过。单测加入 60 条泛词噪声 + 1 条主体词记录，验证罕见词胜出。
+- A 层 + n-best 契约（两步走第一步）：`crossWorkspaceRecall` 每根保留 `CROSS_NBEST_PER_ROOT=5` 条候选，返回 `candidates`（全局最多 40 条），每条带可审计 `features`（`idfWeight / matchedCount / longestHit / locator / phraseHit / sourceScore / aScore`）；`aLayerScore` 明确定为便宜的纯词面重排。展示 `hits` 仍按每根 `perRoot`（默认 1）从 A 层结果里取，旧契约不变；新增 `test/unit/cross-recall.test.ts` n-best/A 层断言。
+- memory embedding 第二路重排（第二步，目前仅 bench 研究路径）：新增 `src/engine/read/cross-rerank.ts`，在 n-best 前 24 条上做语义重排，按 RRF 与 A 层融合；只接受 `neural:`/`http:` 真语义 embedder，`local:hash` 及未知实现拒绝；locator/路径线索保持最前，`semantic` 分数和 `rerank` 账本写进结果，成功与回退输出都注明“原文、句柄未改”。任何 embedding 失败回退 A 层顺序并在输出披露，不静默。该路径未接入默认 surface 召回（见下）；真机 `e5-small` 实测（17 个历史根，查 `前端代码路径`）：24 条 n-best 重排，首条仍是 `OpenAPI-Gateway` 的 `D:/U8/u8-workspace-dev/Webapps-11.0/src/components/bus-units/file-preview/file-preview.vue`，冷启动约 12.4s；新增 `test/unit/cross-rerank.test.ts` 覆盖语义重排/失败回退/哈希拒绝。`npm run verify` 111/111。
+- embedding 超时守卫：第二路默认总预算 `DEFAULT_RERANK_TIMEOUT_MS=5000`（`crossWorkspaceRecall({rerankTimeoutMs})` 可调）；超时立即返回 A 层顺序并在输出披露，后台推理继续、结果留给后续查询的进程内缓存；`rerank.timedOut` 可审计。单测覆盖慢模型 30ms 预算立即回退。
+- 下限守卫 + 真实对比：语义重排保留 A 层 top1（`rerank.guard="top1"`），不允许把已有 top1 挤下去。新增 `tools/bench-cross.ts` 与 29 条外置真实探针（3 条手工核验 + 26 条来自真实 goal/用户消息，18 个根，排除 dsh1）做 A-only vs A+embedding 对照：未加守卫时 top1 89.7%→79.3%（3 条被语义挤掉）；加 top1 守卫后 top1 保持 89.7%，recall@nbest 同为 93.1%，错根 top1 同为 2/29，零命中同为 0，但 p50 473→2142ms、p95 953→3089ms，29 条中语义实际使用 28 条、无超时。**该探针集上未测到下限提升，只测到延迟成本**，因此语义重排仅保留在 bench 研究路径，未接入默认 surface 召回（不提供功能开关，ADR-0023）；n-best/A 层继续作为默认召回。
+- 自动发现上限修复（2026-12-18）：`discovery.maxRoots` 默认 5 → 24 → **50**、上限 50（用户要求）；`cross.ts` 的 `MAX_ROOTS` 同步 24 → 50，避免自动发现放开了、跨区召回仍截到 24。旧默认只展开 5 个新鲜根，实际把 OpenAPI-Gateway 等历史根挡在跨区召回之外。重新用默认零配置（`1217 db` 工作区、自动发现）复测：发现 17 个根、OpenAPI-Gateway 在列，`前端代码路径` 的跨区段直接给出 OpenAPI-Gateway 的 Webapps 文件路径（同时仍有 dsh1 当前讨论线的路径线索，属于新鲜的元讨论，不是替代证据）。`staleDays=30` 不变（本次跳过 1 个 >30 天未写根）；新增 discovery 单测锁默认 50 且 6 根全展开。
+- 测试：`test/unit/cross-recall.test.ts` 增加 10 根 + 500 近期噪声 atom + 旧目标 atom 的深扫/全根/全局排序断言；`test/e2e/brief.test.ts` 断言 core/lab 工具注册均带 `host:"independent"`。
 
 ## [3.3.2] — 2026-12-17
 

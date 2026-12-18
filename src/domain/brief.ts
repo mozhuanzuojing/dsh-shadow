@@ -447,7 +447,7 @@ export const renderBriefTool = (input: BriefToolInput): string => {
   section(
     `## 2. 相似过往段（top ${input.similar.length}）`,
     input.similar.map((r) => renderCardForTool(r.card, "similar").join("\n")),
-    "（无相似过往段命中，或全部被过滤）",
+    "（本工作区无相似过往段命中，或全部被过滤；找其它仓库/跨工作区记忆请调 recall_shadow / read_shadow({topic})）",
   );
   if (input.code.status === "ready") {
     const hits = (input.code.hits ?? []).slice(0, 3).map((h) => `- \`${h.rel}:${h.start}-${h.end}\` · ${h.kind} \`${h.name}\` — ${clip(h.snippet, 240)}`);

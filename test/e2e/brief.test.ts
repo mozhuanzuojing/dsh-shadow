@@ -94,6 +94,9 @@ const cleanup = apply(ctx, {
 });
 try {
   assert.ok(tools.has("shadow_brief"), "shadow_brief 应注册");
+  for (const name of ["shadow_brief", "recall_shadow", "read_shadow", "shadow_query", "shadow_lab"]) {
+    assert.equal(tools.get(name)?.host, "independent", `${name} 必须声明 host=independent，WSL host 下不能被 HOST_UNSUPPORTED 拦住`);
+  }
 
   // ---- 新会话：冷启动注入 + 首轮 auto-recall 让位 ----
   const fresh = mkAgent("s-new");

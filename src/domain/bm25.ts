@@ -7,6 +7,7 @@
  */
 
 import { STOP_BIGRAMS, cjkBigrams } from "./rank.js";
+import { tokenize } from "./text.js";
 
 /**
  * 文本 → 检索 term 列表（保留重复，供 TF 统计）：
@@ -19,6 +20,33 @@ export const searchTerms = (text: string): string[] => {
   for (const m of s.toLowerCase().matchAll(/[a-z0-9_]{2,}/g)) out.push(m[0]!);
   for (const b of cjkBigrams(s)) if (!STOP_BIGRAMS.has(b)) out.push(b);
   return out;
+};
+
+/**
+ * 查询词展开（只用于打分/召回，不改存储）：中文不依赖空格切词。
+ * 例如「前端代码路径」→ 前端 / 端代 / 代码 / 码路 / 路径；
+ * 短 ASCII 标识符保持原样。抽取 token 里的每个连续中文段：≥3 字展开 2-gram，
+ * 2 字保留；混合 token（如 `Webapps-11.0前端代码路径`）的英文/数字部分也保留。
+ */
+export const expandQueryTerms = (query: string): string[] => {
+  const out = new Set<string>();
+  for (const t of tokenize(query)) {
+    const runs = [...t.matchAll(/[\u4e00-\u9fff]+/g)].map((m) => m[0]);
+    if (!runs.length) {
+      out.add(t);
+      continue;
+    }
+    const rest = t.replace(/[\u4e00-\u9fff]+/g, " ").trim();
+    for (const part of rest.split(/\s+/)) if (part) out.add(part.toLowerCase());
+    for (const run of runs) {
+      if (run.length >= 3) {
+        for (const b of cjkBigrams(run)) if (!STOP_BIGRAMS.has(b)) out.add(b);
+      } else if (run.length === 2) {
+        out.add(run);
+      }
+    }
+  }
+  return [...out];
 };
 
 export interface Bm25Doc {

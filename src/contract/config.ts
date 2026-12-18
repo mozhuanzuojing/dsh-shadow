@@ -117,9 +117,10 @@ export const normalizeConfig = (raw: ShadowConfig | undefined, warnings: string[
     projectRoot: typeof c.projectRoot === "string" && c.projectRoot.trim() ? c.projectRoot.trim() : undefined,
     memoryRoots: normalizeMemoryRoots(c.memoryRoots, warnings),
     discovery: {
-      // 默认开（用户 2026-12-10 明确要求自动发现）；有界：5 个根 / 30 天新鲜度 / 可 exclude。
+      // 默认开（用户 2026-12-10 明确要求自动发现）；有界：50 个根 / 30 天新鲜度 / 可 exclude。
+      // 5 个根的旧默认会把 OpenAPI-Gateway 等历史根挡在跨区召回之外（2026-12-18 实测）。
       auto: c.discovery?.auto !== false,
-      maxRoots: Math.max(0, Math.min(20, numOr(c.discovery?.maxRoots, 5))),
+      maxRoots: Math.max(0, Math.min(50, numOr(c.discovery?.maxRoots, 50))),
       staleDays: Math.max(1, Math.min(3650, numOr(c.discovery?.staleDays, 30))),
       exclude: Array.isArray(c.discovery?.exclude)
         ? c.discovery!.exclude!.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim())
