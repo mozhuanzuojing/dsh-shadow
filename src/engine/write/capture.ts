@@ -44,7 +44,7 @@ const extractMentions = (t: string): string[] => {
   }
   return out.slice(0, 6);
 };
-import { lineIdFor, parseLine, parseLineHeader, renderLineHeader, renderPointLine, shouldExtend } from "../../domain/lines.js";
+import { lineIdFor, lineSlug, parseLine, parseLineHeader, renderLineHeader, renderPointLine, shouldExtend } from "../../domain/lines.js";
 
 export interface CaptureDeps {
   fs: FsPort;
@@ -368,8 +368,11 @@ export class Capture {
     const ls = await fs.listDir(dir);
     if (!ls.ok) return undefined;
     let best: { rel: string; lineId: string; lastAt: string; seq: number; header: { lineId: string; session: string; entry: string; startAt: string } } | undefined;
+    // 线文件名固定以 `--<lineSlug(session)>--<lineSlug(entry)>.md` 结尾（lineIdFor 的唯一写法）。
+    // 先按名字筛掉其它会话/入口，避免在 WSL/9P 上为找一条线把目录里几百个线文件全读一遍（每文件几十 ms）。
+    const suffix = `--${lineSlug(session)}--${lineSlug(entry)}.md`;
     for (const f of ls.value) {
-      if (!f.name.endsWith(".md")) continue;
+      if (!f.name.endsWith(suffix)) continue;
       const r = await fs.readText(`${dir}/${f.name}`);
       if (!r.ok) continue;
       const h = parseLineHeader(r.value);
@@ -484,4 +487,3 @@ export class Capture {
     return n;
   }
 }
-

@@ -108,11 +108,13 @@ export const shouldExtend = (lastAt: string, nowAt: string, gapMinutes = 60): bo
   return b >= a && b - a <= gapMinutes * 60_000;
 };
 
+/** 线文件名里的 session / entry 片段：唯一实现，写文件名（lineIdFor）与读侧按名筛选（capture）共用。 */
+export const lineSlug = (s: string): string => oneLine(s).replace(/[^A-Za-z0-9\-_]+/g, "-").slice(0, 40) || "x";
+
 /** 由 session / entry / 起始时刻派生线文件名（含时分秒消歧，避免同日同 session/entry 的多段线同名覆盖）。 */
 export const lineIdFor = (session: string, entry: string, startAt: string): string => {
-  const slug = (s: string): string => oneLine(s).replace(/[^A-Za-z0-9\-_]+/g, "-").slice(0, 40) || "x";
   const s = oneLine(startAt);
   const day = s.slice(0, 10) || "0000-00-00";
   const clock = (s.slice(11, 19) || "").replace(/:/g, "") || "000000";
-  return `${day}--${clock}--${slug(session)}--${slug(entry)}`;
+  return `${day}--${clock}--${lineSlug(session)}--${lineSlug(entry)}`;
 };

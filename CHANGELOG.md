@@ -2,6 +2,19 @@
 
 本文件覆盖每个发版；历史在 git tag（ADR-0012）。迁移步骤见 [docs/v2/MIGRATION.md](./docs/v2/MIGRATION.md)，当前实现状态见 [docs/v2/STATUS.md](./docs/v2/STATUS.md)。
 
+## [3.3.4] — 2026-12-24
+
+**运行时 Node 下限对齐 DSH Desktop 宿主**
+- `engines.node` 由 `>=26` 放宽为 `>=24.22.3`：DSH Desktop 0.4.0-alpha.1 的 Electron Node 为 24.22.3；实测 `import dist/index.js` 成功、`node:sqlite` 的 `DatabaseSync` 可用、插件 active。开发/验证基线仍保持 Node ≥ 26。
+
+**远端工作区任务卡刷新不阻塞回合收尾**
+- 自动召回任务卡刷新：本地工作区仍在 `turn-stopping` 内同步完成；远端工作区（WSL 9P/SMB）改为按工作区后台单飞重建 + 5 分钟 TTL 复用，完成后回填所有等待会话；失败保留旧缓存并写调试日志。新增 `test/e2e/remote-cards.test.ts`。
+- 写线找旧线时先按 `--<lineSlug(session)>--<lineSlug(entry)>.md` 文件名后缀筛选，避免在 WSL/9P 上逐个读取无关会话的线文件。
+
+**兼容下限抬升：DSH `^0.4.0-alpha.1`**
+- `engines.dsh` 由 `>=0.3.0-rc.2` 改为 `^0.4.0-alpha.1`（下限 = 本机运行版本，实机验证：插件 active、写线/自检/召回正常）。
+- 依据：0.4.0-alpha.1 升级指南逐条对读（`agent-carrier`、`cordis-event-options`、`cordis-associate-colon`、`job-registry-detach`、`workspace-environment` 等），本插件只使用两参数 `ctx.on`、未引用被移除的导出，无断裂面；README / DETAIL / AGENTS 兼容口径同步。
+
 ## [3.3.3] — 2026-12-18
 
 **修复：WSL 执行宿主下 shadow 工具不可用 + 跨工作区路径召回（2026-12-18）**

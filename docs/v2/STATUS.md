@@ -187,7 +187,7 @@
 3. **真实 DSH E2E**：headless / 隔离 `v2web` 已跑通（含 lab、含卸载/恢复回滚）；v2.1.0 的 **toolset 只读探测 + 派生件已真机复测**（2026-10-30，见上）；**仍未真机验**：`shadow_toolset` install 真执行、forget 陈旧类、WSL 远端；日常 `desktop` profile 已写入但**需重启 Electron** 生效。
 4. ~~**npm publish**~~：**已发布到 npm**（首个版本 `3.0.13`，2026-11-25；当前 `latest` 用 `npm view dsh-shadow version` 查，本文不手写）。注意账号侧的发布路径是 **staged publishing**：`npm stage publish` → 在 npmjs.com 批准（2FA proof-of-presence）→ 版本才上线；本机 token 只能暂存，`npm approve` 走不了无人的路。包名首次发布时 registry 会留一个 `0.0.0-stage` 占位版本（正常现象）。
 5. **v1→v2 配置映射**：MIGRATION 写了映射表，`contract/config.ts` 尚未实现 v1 键兼容 warn。
-6. **自动召回 auto-recall**（`adr/0018`/`adr/0023`）：**已实现 + 真机已验证 + 无开关常开**（`autoRecall.limit` 仍限 1..5）；文件探针显示 `text()` 每步被调用、turn-stopping 后 `cache-refreshed cards=1`、下一轮 `text() injected … hintChars=140`。
+6. **自动召回 auto-recall**（`adr/0018`/`adr/0023`）：**已实现 + 真机已验证 + 无开关常开**（`autoRecall.limit` 仍限 1..5）；文件探针显示 `text()` 每步被调用、turn-stopping 后 `cache-refreshed cards=1`、下一轮 `text() injected … hintChars=140`。远端工作区（WSL 9P/SMB）的任务卡刷新不阻塞 `turn-stopping`：按工作区后台单飞重建 + 5 分钟 TTL 复用（`e2e/remote-cards.test.ts` 守）；写线找旧线时先按 `--<lineSlug(session)>--<lineSlug(entry)>.md` 文件名筛选，不逐个读取无关会话的线。
 7. **代码检索**（`adr/0019`/`0020`/`0021`/`0022`/`0023`）：**阶段 1** `search_code`、**阶段 2** tree-sitter 符号、**阶段 3** 向量检索均已接入且**无开关**；**Cursor 式索引**（语法块 + 增量刷新 + trigram 候选 + BM25）与**本地神经向量**（`Xenova/multilingual-e5-small`，q8；失败回落哈希）已实现。HTTP embedding 仍不可用（网关 500）。
 
 ### 注入点消耗读数（2026-12-11 · `adr/0041`）

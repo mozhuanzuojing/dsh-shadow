@@ -69,6 +69,12 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
   // 供 systemPrompt.context 每步同步读取（召回本身异步，在 turn-stopping 预刷新）。
   const lastUserBySession = new Map<string, string>();
   const cardsBySession = new Map<string, LessonCard[]>();
+  // 远端工作区（WSL 9P/SMB）每轮全量读 atoms+lines 要几十秒（每个文件 realpath+stat+read 跨系统）。
+  // auto-recall 卡片只是下一步的提示缓存，不值得阻塞回合收尾：远端按工作区后台单飞刷新 + TTL 复用；
+  // 本地工作区仍走同步刷新（读 SQLite/本地盘很快，下一步立即可用）。
+  const REMOTE_CARDS_TTL_MS = 5 * 60_000;
+  type RemoteCards = { at: number; cards?: LessonCard[]; building?: Promise<void>; waiters: Set<string> };
+  const remoteCards = new Map<string, RemoteCards>();
   // 调试探针（仅 DSH_SHADOW_AUTORECALL_DEBUG=1）：写工作区 .shadow/indexes/auto-recall.debug.log，
   // 用于真机确认 systemPrompt.context 是否被调用、缓存是否命中。默认关闭，不影响行为。
   const debugLog = (cwd: unknown, line: string): void => {
@@ -695,31 +701,26 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
       flushStats.lastError = `${bad.code}: ${bad.message}`;
       debugLog(ag?.session?.header?.cwd, `flush-failed ${bad.code} ${bad.message}`);
     }
-    // 自动召回缓存刷新（ADR-0018）：每轮结束把任务卡算好放进内存，供下一步 systemPrompt.context 同步读取。
+    // 自动召回缓存刷新（ADR-0018）：任务卡放进内存，供下一步 systemPrompt.context 同步读取。
+    // 本地工作区：回合内刷新完再收尾（下一步立即可用）。
+    // 远端工作区：turn-stopping 不阻塞在几十秒的全量读上，交给按工作区单飞的后台刷新（见 scheduleRemoteCardsRefresh）。
     try {
-        const sess = ag?.session;
-        if (sess?.id) {
-          const d = await depsFactory({ agent: ag } as any);
-          if (!d.ok) debugLog(sess?.header?.cwd, `cache-refresh deps-failed ${d.error.code}`);
-          else {
-            const loaded = d.value.loadAtoms ? await d.value.loadAtoms() : await loadAtoms(d.value.fs, d.value.ws);
-            if (!loaded.ok) debugLog(sess?.header?.cwd, `cache-refresh load-failed ${loaded.error.code}`);
-            else {
-              const cards = buildLessonCards(loaded.value.atoms);
-              cardsBySession.set(String(sess.id), cards);
-              if (cardsBySession.size > 200) {
-                const oldest = cardsBySession.keys().next().value;
-                if (oldest && oldest !== String(sess.id)) cardsBySession.delete(oldest);
-              }
-              debugLog(sess?.header?.cwd, `cache-refreshed session=${String(sess.id)} cards=${cards.length}`);
-            }
-          }
+      const sess = ag?.session;
+      const sid = sess?.id ? String(sess.id) : "";
+      if (!sid) {
+        debugLog(sess?.header?.cwd, "cache-refresh skipped: no session id");
+      } else {
+        const resolved = resolveWorkspace({ agent: ag } as any, config);
+        const ws = resolved && resolved.kind !== "fallback" ? resolved.ws : "";
+        if (ws && isRemoteWorkspace(ws)) {
+          scheduleRemoteCardsRefresh(sid, ag, ws);
         } else {
-          debugLog(ag?.session?.header?.cwd, "cache-refresh skipped: no session id");
+          await refreshCards(sid, ag);
         }
-      } catch (e) {
-        debugLog(ag?.session?.header?.cwd, `cache-refresh error ${e instanceof Error ? e.message : String(e)}`);
       }
+    } catch (e) {
+      debugLog(ag?.session?.header?.cwd, `cache-refresh error ${e instanceof Error ? e.message : String(e)}`);
+    }
     await flushBriefs();
     return r.ok ? u : r;
   });
@@ -813,6 +814,83 @@ export function apply(ctx: CtxLike, rawConfig: any = {}): () => void {
         }
       },
     });
+  };
+
+  const rememberCards = (sid: string, cards: LessonCard[]): void => {
+    cardsBySession.set(sid, cards);
+    if (cardsBySession.size > 200) {
+      const oldest = cardsBySession.keys().next().value;
+      if (oldest && oldest !== sid) cardsBySession.delete(oldest);
+    }
+  };
+
+  /** 从读面算一份任务卡。失败只记调试日志并返回 null（调用方保留旧缓存，不静默当空）。 */
+  const refreshCards = async (sid: string, ag: any): Promise<LessonCard[] | null> => {
+    const sess = ag?.session;
+    try {
+      const d = await depsFactory({ agent: ag } as any);
+      if (!d.ok) {
+        debugLog(sess?.header?.cwd, `cache-refresh deps-failed ${d.error.code}`);
+        return null;
+      }
+      const loaded = d.value.loadAtoms ? await d.value.loadAtoms() : await loadAtoms(d.value.fs, d.value.ws);
+      if (!loaded.ok) {
+        debugLog(sess?.header?.cwd, `cache-refresh load-failed ${loaded.error.code}`);
+        return null;
+      }
+      const cards = buildLessonCards(loaded.value.atoms);
+      rememberCards(sid, cards);
+      debugLog(sess?.header?.cwd, `cache-refreshed session=${sid} cards=${cards.length}`);
+      return cards;
+    } catch (e) {
+      debugLog(sess?.header?.cwd, `cache-refresh error ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
+  };
+
+  /**
+   * 远端工作区（WSL 9P/SMB）的 auto-recall 缓存：不阻塞 turn-stopping。
+   * 按工作区单飞重建、完成后回填所有等待会话、TTL 内复用；同一工作区的并发回合不会各读一遍全量记忆。
+   */
+  const scheduleRemoteCardsRefresh = (sid: string, ag: any, ws: string): void => {
+    const now = Date.now(); // wall-clock-ok: 进程内 TTL
+    let w = remoteCards.get(ws);
+    if (!w) {
+      if (remoteCards.size > 100) {
+        const oldest = remoteCards.keys().next().value;
+        if (oldest) remoteCards.delete(oldest);
+      }
+      w = { at: 0, waiters: new Set() };
+      remoteCards.set(ws, w);
+    }
+    const ent = w;
+    ent.waiters.add(sid);
+    if (ent.cards && now - ent.at < REMOTE_CARDS_TTL_MS) {
+      rememberCards(sid, ent.cards);
+      ent.waiters.delete(sid);
+      debugLog(ag?.session?.header?.cwd, `cache-refreshed(remote-hit) session=${sid} cards=${ent.cards.length}`);
+      return;
+    }
+    if (ent.building) return;
+    const job = (async () => {
+      const cards = await refreshCards(sid, ag);
+      if (!cards) {
+        ent.waiters.clear();
+        return;
+      }
+      ent.cards = cards;
+      ent.at = Date.now(); // wall-clock-ok: 进程内 TTL
+      for (const waiter of ent.waiters) rememberCards(waiter, cards);
+      ent.waiters.clear();
+      debugLog(ag?.session?.header?.cwd, `cache-refreshed(remote) session=${sid} cards=${cards.length}`);
+    })().catch((e) => {
+      ent.waiters.clear();
+      debugLog(ag?.session?.header?.cwd, `cache-refresh remote error ${e instanceof Error ? e.message : String(e)}`);
+    }).finally(() => {
+      ent.building = undefined;
+    });
+    ent.building = job;
+    void job;
   };
 
   /**
