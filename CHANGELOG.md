@@ -2,6 +2,14 @@
 
 本文件覆盖每个发版；历史在 git tag（ADR-0012）。迁移步骤见 [docs/v2/MIGRATION.md](./docs/v2/MIGRATION.md)，当前实现状态见 [docs/v2/STATUS.md](./docs/v2/STATUS.md)。
 
+## [3.3.5] — 2026-12-25
+
+**README 精简与配图**
+- `README.md` 由 139 行 / 11,994 字节压到 85 行 / 6,123 字节（−48.9%）：保留 30 秒上手、四层投影、读写与跨工作区、11 个工具速查表、已知边界与文档索引，细节下沉 `docs/v2/`。
+- 新增 `assets/`：深色横幅 `banner`、四层投影图 `projection`、读写与跨工作区数据流图 `architecture`；各带 WebP（README 引用）与 SVG 矢量源，`package.json#files` 加入 `"assets"` 使随包发布。
+- 文档门 `tools/docs-check.ts` 的 README 预算由 12,000 收紧到 6,500 字节，防止再膨胀。
+- 顺手校准旧 README 的过时表述：事实抽取/宽松召回/`forget.auto` 默认值按 `src/contract/config.ts` 对齐；"11 个工具"与 `makeCoreTools`（10）+ `makeLabTools`（1）核对一致。无运行时行为变更。
+
 ## [3.3.4] — 2026-12-24
 
 **运行时 Node 下限对齐 DSH Desktop 宿主**

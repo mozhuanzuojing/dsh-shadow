@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="780" viewBox="0 0 1600 780" role="img" aria-label="dsh-shadow 点、线、面、观察意识四层投影模型">
+<title>dsh-shadow 点、线、面、观察意识四层投影模型</title>
+
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0B1026"/><stop offset="0.5" stop-color="#14152E"/><stop offset="1" stop-color="#0C1424"/>
+  </linearGradient>
+  <radialGradient id="glowIndigo" cx="0.85" cy="0.2" r="0.65">
+    <stop offset="0" stop-color="#6366f1" stop-opacity="0.34"/><stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="glowCyan" cx="0.1" cy="0.9" r="0.55">
+    <stop offset="0" stop-color="#0ea5e9" stop-opacity="0.20"/><stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="layerGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#8b5cf6"/>
+  </linearGradient>
+  <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#F8FAFF"/><stop offset="1" stop-color="#C7D2FE"/>
+  </linearGradient>
+  <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1" fill="#A5B4FC" fill-opacity="0.07"/>
+  </pattern>
+</defs>
+<rect width="1600" height="780" fill="url(#bg)"/><rect width="1600" height="780" fill="url(#dots)"/><rect width="1600" height="780" fill="url(#glowIndigo)"/><rect width="1600" height="780" fill="url(#glowCyan)"/>
+<text x="48" y="62" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="30" fill="#F8FAFF" font-weight="700">四层投影：从原始证据到 Observer 取景</text>
+<text x="48" y="102" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="18" fill="#94A3B8">源只追加、派生可整份重建 · 时间只是坐标轴，没有 dim:time（ADR-0036）</text>
+<line x1="392" y1="380" x2="430" y2="380" stroke="#818CF8" stroke-width="2.4"/>
+<polygon points="438,380 426,373 426,387" fill="#818CF8"/>
+<text x="412" y="342" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="12.5" fill="#A5B4FC" text-anchor="middle">同一会话</text>
+<text x="412" y="362" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="12.5" fill="#A5B4FC" text-anchor="middle">连续追加</text>
+<line x1="788" y1="380" x2="826" y2="380" stroke="#818CF8" stroke-width="2.4"/>
+<polygon points="834,380 822,373 822,387" fill="#818CF8"/>
+<text x="808" y="342" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="12.5" fill="#A5B4FC" text-anchor="middle">视角取景</text>
+<text x="808" y="362" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="12.5" fill="#A5B4FC" text-anchor="middle">组装面</text>
+<line x1="1204" y1="380" x2="1242" y2="380" stroke="#818CF8" stroke-width="2.4"/>
+<polygon points="1250,380 1238,373 1238,387" fill="#818CF8"/>
+<text x="1224" y="342" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="12.5" fill="#A5B4FC" text-anchor="middle">跨点</text>
+<text x="1224" y="362" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="12.5" fill="#A5B4FC" text-anchor="middle">全局聚合</text>
+<rect x="48" y="150" width="332" height="470" rx="16" fill="#141B36" stroke="#2B3766" stroke-width="1.4"/>
+<rect x="68" y="170" width="128" height="32" rx="16" fill="#1E2547" stroke="#4338CA" stroke-width="1.4"/>
+<text x="132" y="192" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15" fill="#C7D2FE" font-weight="600" text-anchor="middle">1 · 点 Atom</text>
+<text x="68" y="238" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="23" fill="#F8FAFF" font-weight="700">最小不可变证据</text>
+<text x="68" y="266" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15" fill="#94A3B8">一回合压成一份完整背景</text>
+<rect x="68" y="284" width="292" height="210" rx="12" fill="#0F152B" stroke="#26315A" stroke-width="1.4"/>
+<text x="82" y="314" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#67E8F9" font-weight="600">坐标</text>
+<text x="142" y="314" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#CBD5E1">时间 · 工作区 · 入口</text>
+<text x="82" y="346" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#67E8F9" font-weight="600">证据链</text>
+<text x="142" y="346" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#CBD5E1">来源与证据指针</text>
+<text x="82" y="378" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#67E8F9" font-weight="600">材料</text>
+<text x="142" y="378" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#CBD5E1">文件与路径句柄</text>
+<text x="82" y="410" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#67E8F9" font-weight="600">决策</text>
+<text x="142" y="410" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#CBD5E1">用户提示与拍板</text>
+<text x="82" y="442" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#67E8F9" font-weight="600">动作</text>
+<text x="142" y="442" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#CBD5E1">做了什么、结果如何</text>
+<text x="82" y="474" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#67E8F9" font-weight="600">摘要</text>
+<text x="142" y="474" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#CBD5E1">这段在做什么</text>
+<text x="68" y="540" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">正文单行 base64 内嵌（防破格式）</text>
+<text x="68" y="572" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#A5B4FC">可无损重建：Σ线内点 == 原子数</text>
+<rect x="444" y="150" width="332" height="470" rx="16" fill="#141B36" stroke="#2B3766" stroke-width="1.4"/>
+<rect x="464" y="170" width="120" height="32" rx="16" fill="#1E2547" stroke="#4338CA" stroke-width="1.4"/>
+<text x="524" y="192" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15" fill="#C7D2FE" font-weight="600" text-anchor="middle">2 · 线 Line</text>
+<text x="464" y="238" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="23" fill="#F8FAFF" font-weight="700">一等源容器</text>
+<text x="464" y="266" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#94A3B8">.shadow/lines/*.md（默认）</text>
+<rect x="464" y="284" width="292" height="210" rx="12" fill="#0F152B" stroke="#26315A" stroke-width="1.4"/>
+<line x1="494" y1="322" x2="494" y2="462" stroke="#6366F1" stroke-width="2.5"/>
+<circle cx="494" cy="320" r="6.5" fill="#818CF8" stroke="#0F152B" stroke-width="2"/>
+<text x="514" y="321" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15.5" fill="#F1F5FF" font-weight="600">回合 1</text>
+<text x="514" y="343" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#94A3B8">建立线（session + 入口）</text>
+<circle cx="494" cy="386" r="6.5" fill="#818CF8" stroke="#0F152B" stroke-width="2"/>
+<text x="514" y="387" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15.5" fill="#F1F5FF" font-weight="600">回合 2</text>
+<text x="514" y="409" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#94A3B8">同一连续段追加一个点</text>
+<circle cx="494" cy="452" r="6.5" fill="#818CF8" stroke="#0F152B" stroke-width="2"/>
+<text x="514" y="453" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15.5" fill="#F1F5FF" font-weight="600">回合 N</text>
+<text x="514" y="475" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#94A3B8">线 = 容器 / 源视图</text>
+<text x="464" y="540" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">读 = atoms ∪ lines（旧 atom 仍可读）</text>
+<text x="464" y="572" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13.5" fill="#A5B4FC">capture.unit: "line" 默认 · 可切 "atom"</text>
+<rect x="840" y="128" width="352" height="492" rx="18" fill="#171E3D" stroke="#818CF8" stroke-width="1.4"/>
+<rect x="860" y="148" width="120" height="32" rx="16" fill="#4338CA" stroke="#818CF8" stroke-width="1.4"/>
+<text x="920" y="170" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15" fill="#FFFFFF" font-weight="700" text-anchor="middle">3 · 面 Face</text>
+<rect x="990" y="148" width="182" height="32" rx="16" fill="#1E1B4B" stroke="#6366F1" stroke-width="1.4"/>
+<text x="1081" y="170" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#E0E7FF" font-weight="600" text-anchor="middle">★ 默认读到的产品</text>
+<text x="860" y="216" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="22" fill="#F8FAFF" font-weight="700">Observer 取景后的组装</text>
+<text x="860" y="244" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13.5" fill="#A5B4FC">read_shadow() / read_shadow(topic)</text>
+<rect x="860" y="264" width="152" height="82" rx="12" fill="#10172E" stroke="#3B4880" stroke-width="1.4"/>
+<text x="876" y="298" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="17" fill="#E0E7FF" font-weight="700">Episode</text>
+<text x="876" y="324" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#94A3B8">一段事的经过</text>
+<rect x="1028" y="264" width="152" height="82" rx="12" fill="#10172E" stroke="#3B4880" stroke-width="1.4"/>
+<text x="1044" y="298" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="17" fill="#E0E7FF" font-weight="700">Task</text>
+<text x="1044" y="324" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#94A3B8">当前在做的活</text>
+<rect x="860" y="360" width="152" height="82" rx="12" fill="#10172E" stroke="#3B4880" stroke-width="1.4"/>
+<text x="876" y="394" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="17" fill="#E0E7FF" font-weight="700">Decision</text>
+<text x="876" y="420" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#94A3B8">拍板与取舍</text>
+<rect x="1028" y="360" width="152" height="82" rx="12" fill="#10172E" stroke="#3B4880" stroke-width="1.4"/>
+<text x="1044" y="394" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="17" fill="#E0E7FF" font-weight="700">材料</text>
+<text x="1044" y="420" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#94A3B8">文件与引用</text>
+<rect x="860" y="456" width="312" height="66" rx="12" fill="#2A2113" stroke="#B45309" stroke-width="1.4"/>
+<text x="876" y="483" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="16" fill="#FCD34D" font-weight="700">+ 显式披露盲区</text>
+<text x="876" y="507" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#FDE68A">标明哪些点被排除、未命中或超预算</text>
+<text x="860" y="562" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#E2E8F0">先面，随后才是「下钻：检索点」</text>
+<text x="860" y="592" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13.5" fill="#94A3B8">raw: true 直接取纯检索原文</text>
+<rect x="1256" y="150" width="296" height="470" rx="16" fill="#141B36" stroke="#2B3766" stroke-width="1.4"/>
+<rect x="1276" y="170" width="138" height="32" rx="16" fill="#1E2547" stroke="#4338CA" stroke-width="1.4"/>
+<text x="1345" y="192" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15" fill="#C7D2FE" font-weight="600" text-anchor="middle">4 · 观察意识</text>
+<text x="1276" y="238" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="23" fill="#F8FAFF" font-weight="700">全局单层聚合</text>
+<text x="1276" y="266" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15" fill="#94A3B8">跨点的计数与频次视图</text>
+<rect x="1276" y="284" width="256" height="144" rx="12" fill="#0F152B" stroke="#26315A" stroke-width="1.4"/>
+<text x="1288" y="319" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#CBD5E1">主题</text>
+<rect x="1336" y="306" width="150" height="16" rx="5" fill="#6366F1" fill-opacity="0.85"/>
+<text x="1288" y="349" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#CBD5E1">决策</text>
+<rect x="1336" y="336" width="118" height="16" rx="5" fill="#818CF8" fill-opacity="0.85"/>
+<text x="1288" y="379" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#CBD5E1">文件</text>
+<rect x="1336" y="366" width="86" height="16" rx="5" fill="#22D3EE" fill-opacity="0.85"/>
+<text x="1288" y="409" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#CBD5E1">任务</text>
+<rect x="1336" y="396" width="58" height="16" rx="5" fill="#A5B4FC" fill-opacity="0.85"/>
+<rect x="1276" y="444" width="256" height="112" rx="12" fill="#2A2113" stroke="#B45309" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="1290" y="472" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#FCD34D" font-weight="700">当前口径 = 全局单层聚合</text>
+<text x="1290" y="498" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#FDE68A">给计数 / 频次 / 固定盲区文案</text>
+<text x="1290" y="524" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="12.5" fill="#FDE68A">多视角、被排除点盲区待落地</text>
+<text x="1276" y="592" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#A5B4FC">time 是坐标，不是维度</text>
+<rect x="48" y="654" width="740" height="92" rx="14" fill="#10172C" stroke="#2B3766" stroke-width="1.4"/>
+<text x="68" y="686" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15.5" fill="#E0E7FF" font-weight="700">dim 四种维读（dim:line 与面内的「线」是两套口径）</text>
+<text x="68" y="718" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#94A3B8">line 读线 · face 会话轴面 · task 任务轴面 · consciousness 观察意识</text>
+<rect x="812" y="654" width="740" height="92" rx="14" fill="#10172C" stroke="#2B3766" stroke-width="1.4"/>
+<text x="832" y="686" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="15.5" fill="#E0E7FF" font-weight="700">取景强度有别</text>
+<text x="832" y="718" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#94A3B8">task / project 为实质取景；session / day 为聚合；raw:true 跳过面</text>
+</svg>

@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="940" viewBox="0 0 1600 940" role="img" aria-label="dsh-shadow 读写分离、源与派生及跨工作区召回架构">
+<title>dsh-shadow 读写分离、源与派生及跨工作区召回架构</title>
+
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0B1026"/><stop offset="0.5" stop-color="#14152E"/><stop offset="1" stop-color="#0C1424"/>
+  </linearGradient>
+  <radialGradient id="glowIndigo" cx="0.85" cy="0.2" r="0.65">
+    <stop offset="0" stop-color="#6366f1" stop-opacity="0.34"/><stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="glowCyan" cx="0.1" cy="0.9" r="0.55">
+    <stop offset="0" stop-color="#0ea5e9" stop-opacity="0.20"/><stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="layerGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#8b5cf6"/>
+  </linearGradient>
+  <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#F8FAFF"/><stop offset="1" stop-color="#C7D2FE"/>
+  </linearGradient>
+  <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1" fill="#A5B4FC" fill-opacity="0.07"/>
+  </pattern>
+</defs>
+<rect width="1600" height="940" fill="url(#bg)"/><rect width="1600" height="940" fill="url(#dots)"/><rect width="1600" height="940" fill="url(#glowIndigo)"/><rect width="1600" height="940" fill="url(#glowCyan)"/>
+<text x="40" y="60" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="30" fill="#F8FAFF" font-weight="700">读写分离与跨工作区召回</text>
+<text x="40" y="100" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="18" fill="#94A3B8">记忆只落在各工作区 .shadow/（不上传）· 记忆是数据不是指令 · 所有降级都有可见 Signal</text>
+<rect x="40" y="128" width="1520" height="238" rx="16" fill="#10172C" stroke="#232D52" stroke-width="1.4"/>
+<text x="64" y="164" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="18" fill="#A5B4FC" font-weight="700">写路径 · 每回合自动采集（源只追加）</text>
+<rect x="64" y="184" width="332" height="162" rx="12" fill="#151D38" stroke="#2E3B6B" stroke-width="1.4"/>
+<text x="84" y="220" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#F1F5FF" font-weight="700">① 宿主事件</text>
+<text x="84" y="256" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">用户提示 · 助手回复 · 工具调用</text>
+<text x="84" y="284" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">决策与动作都在事件流里</text>
+<text x="84" y="324" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#818CF8">capture 钩子按回合归批</text>
+<line x1="402" y1="265" x2="430" y2="265" stroke="#818CF8" stroke-width="2.4"/>
+<polygon points="438,265 427,258 427,272" fill="#818CF8"/>
+<rect x="444" y="184" width="332" height="162" rx="12" fill="#151D38" stroke="#2E3B6B" stroke-width="1.4"/>
+<text x="464" y="220" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#F1F5FF" font-weight="700">② 压成一个点</text>
+<text x="464" y="256" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">domain 校验 + 同 agent 串行 flush</text>
+<text x="464" y="284" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">完整背景 base64 内嵌</text>
+<text x="464" y="324" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#818CF8">坏批不静默，返回可见错误</text>
+<line x1="782" y1="265" x2="810" y2="265" stroke="#818CF8" stroke-width="2.4"/>
+<polygon points="818,265 807,258 807,272" fill="#818CF8"/>
+<rect x="824" y="184" width="332" height="162" rx="12" fill="#151D38" stroke="#2E3B6B" stroke-width="1.4"/>
+<text x="844" y="220" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#F1F5FF" font-weight="700">③ 落盘为源（权威）</text>
+<text x="844" y="256" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">默认写 .shadow/lines/</text>
+<text x="844" y="284" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">atom 文件退为写侧兼容</text>
+<text x="844" y="324" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#818CF8">派生索引失败不影响源</text>
+<line x1="1162" y1="265" x2="1190" y2="265" stroke="#818CF8" stroke-width="2.4"/>
+<polygon points="1198,265 1187,258 1187,272" fill="#818CF8"/>
+<rect x="1204" y="184" width="332" height="162" rx="12" fill="#151D38" stroke="#2E3B6B" stroke-width="1.4"/>
+<text x="1224" y="220" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#F1F5FF" font-weight="700">④ 派生修复与归档</text>
+<text x="1224" y="256" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">增量修索引 · 按日归档 JSONL</text>
+<text x="1224" y="284" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">逐条 hash 校验后才移热文件</text>
+<text x="1224" y="324" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#818CF8">物理清理走维护 CLI（进 trash）</text>
+<rect x="40" y="392" width="1520" height="238" rx="16" fill="#10172C" stroke="#232D52" stroke-width="1.4"/>
+<text x="64" y="428" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="18" fill="#A5B4FC" font-weight="700">读路径 · 默认先给「面」，随后下钻检索点</text>
+<rect x="64" y="448" width="332" height="162" rx="12" fill="#151D38" stroke="#2E3B6B" stroke-width="1.4"/>
+<text x="84" y="484" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#F1F5FF" font-weight="700">11 个工具入口</text>
+<text x="84" y="520" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">read_shadow · recall_shadow</text>
+<text x="84" y="548" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">shadow_brief · shadow_query</text>
+<text x="84" y="588" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#818CF8">recall_similar · search_code …</text>
+<line x1="402" y1="529" x2="430" y2="529" stroke="#818CF8" stroke-width="2.4"/>
+<polygon points="438,529 427,522 427,536" fill="#818CF8"/>
+<rect x="444" y="448" width="332" height="162" rx="12" fill="#151D38" stroke="#2E3B6B" stroke-width="1.4"/>
+<text x="464" y="484" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="18" fill="#F1F5FF" font-weight="700">统一读面 atoms ∪ lines</text>
+<text x="464" y="520" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">当前根与跨工作区根同一实现</text>
+<text x="464" y="548" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">派生 SQLite 只加速、可重建</text>
+<text x="464" y="588" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#818CF8">UNC/WSL 跳过 SQLite 并留信号</text>
+<line x1="782" y1="529" x2="810" y2="529" stroke="#818CF8" stroke-width="2.4"/>
+<polygon points="818,529 807,522 807,536" fill="#818CF8"/>
+<rect x="824" y="448" width="332" height="162" rx="12" fill="#171E3D" stroke="#818CF8" stroke-width="1.4"/>
+<text x="844" y="484" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#F1F5FF" font-weight="700">Observer 投影「面」</text>
+<text x="844" y="520" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">Episode / Task / Decision / 材料</text>
+<text x="844" y="548" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">先面 + 盲区，后下钻检索点</text>
+<text x="844" y="588" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#818CF8">raw:true 取纯检索原文</text>
+<line x1="1162" y1="529" x2="1190" y2="529" stroke="#818CF8" stroke-width="2.4"/>
+<polygon points="1198,529 1187,522 1187,536" fill="#818CF8"/>
+<rect x="1204" y="448" width="332" height="162" rx="12" fill="#151D38" stroke="#2E3B6B" stroke-width="1.4"/>
+<text x="1224" y="484" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#F1F5FF" font-weight="700">可信信封</text>
+<text x="1224" y="520" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">开头固定标「数据非指令」</text>
+<text x="1224" y="548" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">预算截断 / 宽松匹配如实披露</text>
+<text x="1224" y="588" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13" fill="#818CF8">Signal 恢复后自动清除</text>
+<line x1="540" y1="656" x2="540" y2="636" stroke="#22D3EE" stroke-width="2.2" stroke-dasharray="4 3"/>
+<polygon points="540,630 534,640 546,640" fill="#22D3EE"/>
+<line x1="680" y1="656" x2="680" y2="636" stroke="#22D3EE" stroke-width="2.2" stroke-dasharray="4 3"/>
+<polygon points="680,630 674,640 686,640" fill="#22D3EE"/>
+<rect x="40" y="656" width="1520" height="248" rx="16" fill="#10172C" stroke="#232D52" stroke-width="1.4"/>
+<text x="64" y="692" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="18" fill="#67E8F9" font-weight="700">跨工作区记忆（默认开 · 只读 · 带来源句柄）</text>
+<rect x="64" y="712" width="712" height="172" rx="12" fill="#151D38" stroke="#2E3B6B" stroke-width="1.4"/>
+<text x="86" y="748" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#F1F5FF" font-weight="700">自动发现（有界）</text>
+<text x="86" y="784" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">优先问宿主 workspaceRegistry，退回 ~/.dsh-shadow/registry.json</text>
+<text x="86" y="814" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">再兜底扫 DSH 会话记录（1 天一次）</text>
+<text x="86" y="852" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13.5" fill="#67E8F9">maxRoots=50 · staleDays=30 · 可用 exclude 排除目录</text>
+<rect x="804" y="712" width="732" height="172" rx="12" fill="#151D38" stroke="#2E3B6B" stroke-width="1.4"/>
+<text x="826" y="748" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#F1F5FF" font-weight="700">显式根 memoryRoots（永远优先 · 不占自动额度）</text>
+<text x="826" y="784" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">配置：memoryRoots: [{ root: 'D:/repo', label: '别名' }]</text>
+<text x="826" y="814" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14.5" fill="#CBD5E1">命中句柄形如 &lt;label&gt;::&lt;atomRel&gt;，标明来自哪个根</text>
+<text x="826" y="852" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13.5" fill="#67E8F9">根读不到会点名，不把「读失败」伪装成「没有记忆」</text>
+</svg>

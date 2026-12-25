@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="480" viewBox="0 0 1600 480" role="img" aria-label="dsh-shadow：给 agent 记「为什么」的多维投影记忆">
+<title>dsh-shadow：给 agent 记「为什么」的多维投影记忆</title>
+
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0B1026"/><stop offset="0.5" stop-color="#14152E"/><stop offset="1" stop-color="#0C1424"/>
+  </linearGradient>
+  <radialGradient id="glowIndigo" cx="0.85" cy="0.2" r="0.65">
+    <stop offset="0" stop-color="#6366f1" stop-opacity="0.34"/><stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="glowCyan" cx="0.1" cy="0.9" r="0.55">
+    <stop offset="0" stop-color="#0ea5e9" stop-opacity="0.20"/><stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="layerGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#8b5cf6"/>
+  </linearGradient>
+  <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#F8FAFF"/><stop offset="1" stop-color="#C7D2FE"/>
+  </linearGradient>
+  <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1" fill="#A5B4FC" fill-opacity="0.07"/>
+  </pattern>
+</defs>
+<rect width="1600" height="480" fill="url(#bg)"/><rect width="1600" height="480" fill="url(#dots)"/><rect width="1600" height="480" fill="url(#glowIndigo)"/><rect width="1600" height="480" fill="url(#glowCyan)"/>
+<rect x="84" y="62" width="292" height="34" rx="17" fill="#141B36" stroke="#4338CA" stroke-width="1.4"/>
+<circle cx="106" cy="79" r="4.5" fill="#818CF8"/>
+<text x="120" y="85" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="14" fill="#A5B4FC" letter-spacing="1.8">DEEPSEEK HARNESS PLUGIN</text>
+<text x="80" y="202" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="92" fill="url(#titleGrad)" font-weight="700" letter-spacing="-2">dsh-shadow</text>
+<text x="84" y="274" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="34" fill="#EEF2FF" font-weight="600">给 agent 记「为什么」的多维投影记忆</text>
+<text x="84" y="322" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#94A3B8">完整背景不丢 · 默认读「面」并披露盲区 · 跨工作区只读召回</text>
+<rect x="84" y="360" width="224" height="40" rx="20" fill="#111830" stroke="#334177" stroke-width="1.4"/>
+<text x="196" y="386" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="16" fill="#C7D2FE" text-anchor="middle">点 → 线 → 面 → 观察意识</text>
+<rect x="324" y="360" width="166" height="40" rx="20" fill="#111830" stroke="#334177" stroke-width="1.4"/>
+<text x="407" y="386" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="16" fill="#C7D2FE" text-anchor="middle">Node ≥ 24.22.3</text>
+<rect x="506" y="360" width="196" height="40" rx="20" fill="#111830" stroke="#334177" stroke-width="1.4"/>
+<text x="604" y="386" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="16" fill="#C7D2FE" text-anchor="middle">DSH ^0.4.0-alpha.1</text>
+<polygon points="1170,304 1360,376 1170,448 980,376" fill="#6366f1" fill-opacity="0.3" stroke="#A5B4FC" stroke-opacity="0.55" stroke-width="1.6"/>
+<line x1="1360" y1="376" x2="1384" y2="376" stroke="#818CF8" stroke-width="1.4"/>
+<text x="1394" y="374" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#EEF2FF" font-weight="600">点 Atom</text>
+<text x="1394" y="398" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13.5" fill="#94A3B8">原子证据</text>
+<polygon points="1170,230 1360,302 1170,374 980,302" fill="#6366f1" fill-opacity="0.52" stroke="#A5B4FC" stroke-opacity="0.55" stroke-width="1.6"/>
+<line x1="1360" y1="302" x2="1384" y2="302" stroke="#818CF8" stroke-width="1.4"/>
+<text x="1394" y="300" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#EEF2FF" font-weight="600">线 Line</text>
+<text x="1394" y="324" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13.5" fill="#94A3B8">追加源文件</text>
+<polygon points="1170,156 1360,228 1170,300 980,228" fill="#6366f1" fill-opacity="0.78" stroke="#A5B4FC" stroke-opacity="0.55" stroke-width="1.6"/>
+<line x1="1360" y1="228" x2="1384" y2="228" stroke="#818CF8" stroke-width="1.4"/>
+<text x="1394" y="226" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#EEF2FF" font-weight="600">面 Face</text>
+<text x="1394" y="250" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13.5" fill="#94A3B8">Observer 取景</text>
+<polygon points="1170,82 1360,154 1170,226 980,154" fill="url(#layerGrad)" fill-opacity="1" stroke="#A5B4FC" stroke-opacity="1" stroke-width="1.6"/>
+<line x1="1360" y1="154" x2="1384" y2="154" stroke="#818CF8" stroke-width="1.4"/>
+<text x="1394" y="152" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="20" fill="#EEF2FF" font-weight="600">观察意识</text>
+<text x="1394" y="176" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="13.5" fill="#94A3B8">全局聚合</text>
+<circle cx="1222" cy="142" r="5" fill="#FFFFFF"/>
+</svg>

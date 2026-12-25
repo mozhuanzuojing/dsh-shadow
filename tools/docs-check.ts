@@ -23,7 +23,8 @@ if (missing.length) {
 }
 
 const budget: Record<string, number> = {
-  "README.md": 12_000,
+  // README 走「横幅 + 图示 + 速查表」，细节下沉 docs/v2/，预算从 12KB 收紧到 6.5KB 防膨胀。
+  "README.md": 6_500,
   "docs/adr/README.md": 8_000,
   "docs/v2/ARCHITECTURE.md": 30_000,
   "docs/v2/CONTRACT.md": 30_000,
